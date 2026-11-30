@@ -144,20 +144,20 @@ endpoint    = point | amount
 
 | 種類 | 形 | 例 |
 |---|---|---|
-| A | 起点を書いた日時の式 (point の 1 つ目の形) | `2026-01-01`、`now+2h`、`23:30`、`@0s`、`now/M` |
-| R | ± で始まる式 (offset_expr)。暦の単位と切り捨てを含められる | `+2h`、`-1h30m`、`-1M`、`-1D/d` |
-| sD | 符号なしで始まり、± の演算を含む量 | `1h-2h` (= −1h)、`2h-1h`、`1h+2h` |
-| D | 符号なしで始まる、演算を含まない量 (項 1 つ) | `2h`、`1h30m` |
+| Absolute | 起点を書いた日時の式 (point の 1 つ目の形) | `2026-01-01`、`now+2h`、`23:30`、`@0s`、`now/M` |
+| Relative | ± で始まる式 (offset_expr)。暦の単位と切り捨てを含められる | `+2h`、`-1h30m`、`-1M`、`-1D/d` |
+| SignedDuration | 符号なしで始まり、± の演算を含む量 | `1h-2h` (= −1h)、`2h-1h`、`1h+2h` |
+| Duration | 符号なしで始まる、演算を含まない量 (項 1 つ) | `2h`、`1h30m` |
 
-sD と D は書かれた形で分ける。演算を含めば、値の正負によらず sD になる。
+SignedDuration と Duration は書かれた形で分ける。演算を含めば、値の正負によらず SignedDuration になる。
 
 解決規則:
 
-1. 起点の優先順位は A > R > sD > D。自分より上の種類の相手がいれば、相手を解決した値を起点にする。いなければ now を起点にする。
-2. 同じ種類どうし (R..R、sD..sD) は両方 now を起点にする。D..D はエラー (起点が決まらない)。
-3. A は自分だけで解決する (time_of_day が日付を補う時だけ相手を見る。規則 5)。
-4. R は、起点にその式の演算を左から順に適用する。sD は、起点に値をそのまま足す。D は、左端なら起点から引き、右端なら起点に足す。
-5. time_of_day の端点の日付: 相手が time_of_day 以外の A なら、相手を解決した値を日で切り捨てた日付 (コンテキストの offset で見たもの) を使う。それ以外は today の日付を使う。
+1. 起点の優先順位は Absolute > Relative > SignedDuration > Duration。自分より上の種類の相手がいれば、相手を解決した値を起点にする。いなければ now を起点にする。
+2. 同じ種類どうし (Relative..Relative、SignedDuration..SignedDuration) は両方 now を起点にする。Duration..Duration はエラー (起点が決まらない)。
+3. Absolute は自分だけで解決する (time_of_day が日付を補う時だけ相手を見る。規則 5)。
+4. Relative は、起点にその式の演算を左から順に適用する。SignedDuration は、起点に値をそのまま足す。Duration は、左端なら起点から引き、右端なら起点に足す。
+5. time_of_day の端点の日付: 相手が time_of_day 以外の Absolute なら、相手を解決した値を日で切り捨てた日付 (コンテキストの offset で見たもの) を使う。それ以外は today の日付を使う。
 6. 解決した結果 since ≥ until になる区間はエラーにせず、空区間として受け入れる。
 
 ### 4.4 解決例
@@ -197,41 +197,41 @@ sD と D は書かれた形で分ける。演算を含めば、値の正負に�
 | 入力 | 端点の種類 | 解決 |
 |---|---|---|
 | `..` | — | 全区間 |
-| `1h..` | D.. | [now − 1h, …) |
-| `..1h` | ..D | (…, now + 1h) |
-| `-1h..` | R.. | [now − 1h, …) |
-| `+1h..` | R.. | [now + 1h, …) |
-| `1h..now` | D..A | [now − 1h, now) |
-| `1h..+2h` | D..R | [now + 1h, now + 2h) |
-| `1h..-2h` | D..R | [now − 3h, now − 2h) |
-| `-2h..-1h` | R..R | [now − 2h, now − 1h) |
-| `+1h..-1h` | R..R | [now + 1h, now − 1h) = 空 |
-| `1h..2h` | D..D | エラー |
-| `2026-01-01..1d` | A..D | [2026-01-01T00:00, 2026-01-02T00:00) |
-| `2026-01-01..+1d` | A..R | [2026-01-01T00:00, 2026-01-02T00:00) |
-| `-1h..2026-01-02` | R..A | [2026-01-01T23:00, 2026-01-02T00:00) |
-| `2026-01-01T23:30..27:00` | A..A | [2026-01-01T23:30, 2026-01-02T03:00) |
-| `23:00..26:00` | A..A | [今日 23:00, 明日 02:00) |
-| `23:00..01:00` | A..A | [今日 23:00, 今日 01:00) = 空 |
+| `1h..` | Duration.. | [now − 1h, …) |
+| `..1h` | ..Duration | (…, now + 1h) |
+| `-1h..` | Relative.. | [now − 1h, …) |
+| `+1h..` | Relative.. | [now + 1h, …) |
+| `1h..now` | Duration..Absolute | [now − 1h, now) |
+| `1h..+2h` | Duration..Relative | [now + 1h, now + 2h) |
+| `1h..-2h` | Duration..Relative | [now − 3h, now − 2h) |
+| `-2h..-1h` | Relative..Relative | [now − 2h, now − 1h) |
+| `+1h..-1h` | Relative..Relative | [now + 1h, now − 1h) = 空 |
+| `1h..2h` | Duration..Duration | エラー |
+| `2026-01-01..1d` | Absolute..Duration | [2026-01-01T00:00, 2026-01-02T00:00) |
+| `2026-01-01..+1d` | Absolute..Relative | [2026-01-01T00:00, 2026-01-02T00:00) |
+| `-1h..2026-01-02` | Relative..Absolute | [2026-01-01T23:00, 2026-01-02T00:00) |
+| `2026-01-01T23:30..27:00` | Absolute..Absolute | [2026-01-01T23:30, 2026-01-02T03:00) |
+| `23:00..26:00` | Absolute..Absolute | [今日 23:00, 明日 02:00) |
+| `23:00..01:00` | Absolute..Absolute | [今日 23:00, 今日 01:00) = 空 |
 
-演算を含む量 (sD) を端に置いた場合。`1h-2h` = −1h、`2h-1h` = +1h、`1h+2h` = +3h:
+演算を含む量 (SignedDuration) を端に置いた場合。`1h-2h` = −1h、`2h-1h` = +1h、`1h+2h` = +3h:
 
 | 入力 | 端点の種類 | 解決 |
 |---|---|---|
-| `2h-1h..` | sD.. | [now + 1h, …) |
-| `1h+2h..+2h` | sD..R | [now + 5h, now + 2h) = 空 |
-| `1h+2h..now-2h` | sD..A | [now + 1h, now − 2h) = 空 |
-| `1h-2h..` | sD.. | [now − 1h, …) |
-| `1h-2h..2026-01-02` | sD..A | [2026-01-01T23:00, 2026-01-02T00:00) |
-| `1h-2h..now+2h` | sD..A | [now + 1h, now + 2h) |
-| `1h-2h..03:00` | sD..A | [今日 02:00, 今日 03:00) |
-| `1h-2h..+2h` | sD..R | [now + 1h, now + 2h) |
-| `1h-2h..-2h` | sD..R | [now − 3h, now − 2h) |
-| `1h-2h..2h` | sD..D | [now − 1h, now + 1h) |
-| `1h-2h..2h-3h` | sD..sD | [now − 1h, now − 1h) = 空 |
-| `..1h-2h` | ..sD | (…, now − 1h) |
-| `2026-01-01..1h-2h` | A..sD | [2026-01-01T00:00, 2025-12-31T23:00) = 空 |
-| `2h..1h-2h` | D..sD | [now − 3h, now − 1h) |
+| `2h-1h..` | SignedDuration.. | [now + 1h, …) |
+| `1h+2h..+2h` | SignedDuration..Relative | [now + 5h, now + 2h) = 空 |
+| `1h+2h..now-2h` | SignedDuration..Absolute | [now + 1h, now − 2h) = 空 |
+| `1h-2h..` | SignedDuration.. | [now − 1h, …) |
+| `1h-2h..2026-01-02` | SignedDuration..Absolute | [2026-01-01T23:00, 2026-01-02T00:00) |
+| `1h-2h..now+2h` | SignedDuration..Absolute | [now + 1h, now + 2h) |
+| `1h-2h..03:00` | SignedDuration..Absolute | [今日 02:00, 今日 03:00) |
+| `1h-2h..+2h` | SignedDuration..Relative | [now + 1h, now + 2h) |
+| `1h-2h..-2h` | SignedDuration..Relative | [now − 3h, now − 2h) |
+| `1h-2h..2h` | SignedDuration..Duration | [now − 1h, now + 1h) |
+| `1h-2h..2h-3h` | SignedDuration..SignedDuration | [now − 1h, now − 1h) = 空 |
+| `..1h-2h` | ..SignedDuration | (…, now − 1h) |
+| `2026-01-01..1h-2h` | Absolute..SignedDuration | [2026-01-01T00:00, 2025-12-31T23:00) = 空 |
+| `2h..1h-2h` | Duration..SignedDuration | [now − 3h, now − 1h) |
 
 暦の単位と切り捨て。now = 2026-11-30T15:20:45.5Z (月曜):
 
@@ -305,7 +305,7 @@ type FormatDurationOptions = {
 
 ### 5.3 区間
 
-書かれた形を保った値 (§6 の TimeRangeRaw) を、その形のまま出す: `ts..ts` / `ts..dur` / `dur..ts` / `ts..` / `..ts` / `..`。日時は §5.1、量は §5.2 の規則で出す。
+書かれた形を保った値 (§6 の TimeRangeRaw) を、その形のまま出す: `日時..日時` / `日時..量` / `量..日時` / `日時..` / `..日時` / `..`。日時は §5.1、量は §5.2 の規則で出す。
 
 ### 5.4 正規化 (文字列 → 文字列)
 
@@ -331,10 +331,10 @@ type Offset = string       // "Z" か "±HH:MM"。コンテキストを作る時
 type ParserContextInit = { offset?: Offset; now?: EpochMs }
 
 type TimeRange = { since: EpochMs | null; until: EpochMs | null }
-// 書かれた形を保った区間。D の端点が相手の端点を起点にした時だけ、量のまま持つ
+// 書かれた形を保った区間。Duration の端点が相手の端点を起点にした時だけ、量のまま持つ
 type TimeRangeRaw = TimeRange
-                  | { since: EpochMs; duration: DurationMs }   // ts..dur
-                  | { duration: DurationMs; until: EpochMs }   // dur..ts
+                  | { since: EpochMs; duration: DurationMs }   // 日時..量
+                  | { duration: DurationMs; until: EpochMs }   // 量..日時
 
 type TimeSpec = { timerange: TimeRangeRaw } | { timestamp: EpochMs } | { duration: DurationMs }
 
@@ -342,7 +342,7 @@ class TimespecError extends Error {
   kind: 'syntax'              // 文法に合わない
       | 'invalid_datetime'    // 範囲外の月・日・分・秒・offset
       | 'out_of_range'        // 値の範囲を超える
-      | 'range_without_anchor'  // D..D
+      | 'range_without_anchor'  // Duration..Duration
       | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
   input: string | number
   index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
