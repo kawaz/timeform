@@ -1,0 +1,371 @@
+# timespec 仕様
+
+時点・期間・区間を短い文字列で書き、曖昧さなく 1 つの値に解決するための仕様。CLI の引数 (`--since 2h`、`--range 2026-01-01T23:30..27:00`) やログの範囲指定を主な用途とする。
+
+第 1 部 (§0–§5) は言語に依存しない文法と意味、第 2 部 (§6–§7) は TypeScript の API (`@kawaz/timespec`)。裁定待ちの論点は [QUESTIONS.md](QUESTIONS.md) にある。
+
+# 第 1 部: 文法と意味
+
+## 0. 設計原則
+
+- 書かれた文字列の意味はこの仕様で 1 つに決める。既存の規格の書式を借りる箇所も、意味はこの仕様が定める。
+- 期間の単位は長さが一定のものに限る: `w` = 7d、`d` = 24h、`h`、`m`、`s`、`ms`。
+- タイムゾーン名 (IANA) は扱わない。offset を書かない日時は、コンテキストの offset で読む。コンテキストの offset も省略されていれば、OS のローカル時刻 (DST 込み) として読む。
+- 内部精度は ms。値は整数の ms で表す。
+
+## 1. 値の種類と演算
+
+| 値 | 中身 |
+|---|---|
+| 時点 | epoch (1970-01-01T00:00:00Z) からの ms |
+| 量 | 符号を持つ ms (負も取る) |
+| 区間 | `[since, until)` の半開区間。端は省略でき、省略した側は無制限 |
+
+- 時点 ± 量 = 時点
+- 時点 − 時点 = 量
+- 量 ± 量 = 量
+- 時点 + 時点 は定義しない
+
+## 2. 字句
+
+- 空白を含まない。
+- 英字は小文字だけを受け付ける (`now`、`today`、単位、`T`、`Z`)。
+- 数字は ASCII の `0`–`9` だけを受け付ける。
+
+## 3. 文法
+
+```
+// ===== 量の式 =====
+amount      = amount_head (sign term)*          // 符号なしで始まる。値は負にもなりうる
+amount_head = term | number                     // 素の number は ms。先頭にだけ置ける
+term        = (number unit)+                    // 複合項。例: 1h30m
+number      = \d+ ("." \d+)?                    // 0 以上の 10 進数
+sign        = "+" | "-"
+unit        = "weeks" | "week" | "w"
+            | "days" | "day" | "d"
+            | "hours" | "hour" | "hrs" | "hr" | "h"
+            | "minutes" | "minute" | "mins" | "min" | "m"
+            | "seconds" | "second" | "secs" | "sec" | "s"
+            | "ms"                              // 最長一致。1ms はミリ秒、1mins は分
+
+// ===== 時点の式 =====
+point       = anchor (sign term)*               // 起点を書いた式
+            | offset_expr                       // 起点を省略した式
+offset_expr = sign term (sign term)*            // ± で始まる
+anchor      = "now" | "today" | datetime | time_of_day | epoch
+epoch       = "@" term                          // epoch + term。単位は必須
+datetime    = date ("T" clock)? utc_offset?
+time_of_day = hh ":" mi (":" ss ("." frac)?)? utc_offset?    // 時刻のみ。コロンが必須
+clock       = hh (":" mi (":" ss ("." frac)?)?)?
+date        = \d{4} "-" \d{2} "-" \d{2}
+hh          = \d{2}
+mi          = \d{2}
+ss          = \d{2}
+frac        = \d{1,3}
+utc_offset  = "Z" | sign \d{2} ":" \d{2}
+
+// ===== 区間 =====
+range       = endpoint? ".." endpoint?          // ".." だけなら全区間
+endpoint    = point | amount
+```
+
+- 先頭が `\d{4}-\d{2}-\d{2}` なら datetime、`\d{2}:` なら time_of_day、それ以外の数字なら amount として読む。
+- 時点の式の 2 項目以降と offset_expr の項には単位が要る (`now+100` は書けない)。
+- `T10:00-05:00` の `-05:00` は utc_offset、`T10:00-30m` の `-30m` は項として読む。コロンの有無と単位の有無で決まり、曖昧にならない。
+
+## 4. 意味
+
+### 4.1 量の評価
+
+- 項を左から順に足し引きする。途中の値が負になってもよい (`1m-2m+3m` = 2m)。
+- 小数を含む項は要素ごとに丸めない。10 進のまま正確に合計し、最後に 1 回だけ整数 ms に丸める。丸め方は halfExpand (0.5 は 0 から遠い方へ)。
+- 結果の絶対値は 2⁵³ − 1 ms まで。超えたらエラー。
+- 単体の量は負でもよい (`0h-1h` = −1h)。± で始まる文字列は量ではなく、時点の式になる (§4.2)。
+
+### 4.2 時点の評価
+
+時点の値は「起点 + 量」で、量は後ろに続く項を §4.1 の規則で評価・丸めた値。
+
+| 起点 | 値 |
+|---|---|
+| `now` | コンテキストの now |
+| `today` | now の日付の 00:00 (日付は now をコンテキストの offset で見たもの) |
+| datetime | 書かれた日時。省略した時・分・秒は 0 で補う。offset を省略したらコンテキストの offset で読む |
+| time_of_day | 日付を補った日時。単体では today の日付、区間の端では §4.3 の規則で補う |
+| epoch | 1970-01-01T00:00:00Z + term (term は §4.1 で評価・丸める) |
+| 省略 (offset_expr) | 単体では now。区間の端では §4.3 の規則で決まる |
+
+日時の値の検査:
+
+- 月は 01–12、日はその月に存在する日だけ (`2026-02-30` はエラー)。
+- 時は 00–99。24 以上は翌日以降に繰り越す (`2026-01-01T26:00` = `2026-01-02T02:00`、`26:00` = 明日の 02:00)。
+- 分と秒は 00–59。秒の 60 (うるう秒) はエラー。
+- 小数秒は 3 桁まで。
+- utc_offset の時は 00–23、分は 00–59。`-00:00` は `Z` と同じ。
+- 時点の値の範囲は ±8.64e15 ms (1970-01-01 から前後 1 億日)。超えたらエラー。
+
+ローカル時刻としての読み (コンテキストの offset が省略された時):
+
+- offset を書かない日時と `today` は、OS の TZ のローカル時刻として読む。その日時の offset を使う (DST の夏と冬で変わる)。
+- 時計が飛んで存在しない時刻は後ろへずらし (02:30 → 03:30)、時計が戻って 2 度ある時刻は早い方を取る。ECMAScript の `Date` や Temporal の `compatible` と同じ扱い。
+- 24 時以上の繰り越しは、暦の日付を進めてからその日の時計の時刻で読む。
+
+### 4.3 区間の端点の解決
+
+区間の端点は単体の時点や量としてパースしない。両端を読んでから、相手の端点と組にして解決する。同じ `+5h` でも、単体なら now + 5h、`+5h..2026-01-01` の左端なら 2026-01-01 + 5h になる。
+
+端点の種類は 4 つ。
+
+| 種類 | 形 | 例 |
+|---|---|---|
+| A | 起点を書いた時点の式 (point の 1 つ目の形) | `2026-01-01`、`now+2h`、`23:30`、`@0s` |
+| R | ± で始まる式 (offset_expr) | `+2h`、`-1h30m` |
+| sD | 符号なしで始まり、± の演算を含む量 | `1h-2h` (= −1h)、`2h-1h`、`1h+2h` |
+| D | 符号なしで始まる、演算を含まない量 (項 1 つか素の number) | `2h`、`1h30m`、`500` |
+
+sD と D は書かれた形で分ける。演算を含めば、値の正負によらず sD になる。
+
+解決規則:
+
+1. 起点の優先順位は A > R > sD > D。自分より上の種類の相手がいれば、相手を解決した値を起点にする。いなければ now を起点にする。
+2. 同じ種類どうし (R..R、sD..sD) は両方 now を起点にする。D..D はエラー (起点が決まらない)。
+3. A は自分だけで解決する (time_of_day が日付を補う時だけ相手を見る。規則 5)。
+4. R と sD は、起点に値をそのまま足す。D は、左端なら起点から引き、右端なら起点に足す。
+5. time_of_day の端点の日付: 相手が time_of_day 以外の A なら、相手の起点の日付 (コンテキストの offset で見たもの) を使う。それ以外は today の日付を使う。
+6. 解決した結果 since ≥ until になる区間はエラーにせず、空区間として受け入れる。
+
+### 4.4 解決例
+
+コンテキストの offset は `+00:00` とする。表の now はコンテキストの now、「今日」「明日」はその日付。
+
+単体の量 (`parseDuration`):
+
+| 入力 | 値 |
+|---|---|
+| `1h30m` | 5400000 |
+| `500` | 500 |
+| `5mins` | 300000 |
+| `1m-2m+3m` | 120000 |
+| `0h-1h` | −3600000 |
+| `0.4ms0.4ms` | 1 (0.8 を 1 回だけ丸める) |
+| `0.1ms0.3ms0.3ms0.3ms` | 1 |
+| `-1h` | エラー (± で始まる式は時点) |
+
+単体の時点 (`parseTimestamp`):
+
+| 入力 | 値 |
+|---|---|
+| `now` | now |
+| `-1h` | now − 1h |
+| `-1h+30m` | now − 30m |
+| `now-1h30m` | now − 90m |
+| `-0.5ms` | now − 1ms (量を −1ms に丸めてから足す) |
+| `@1700000000s` | 1700000000000 |
+| `2026-01-01T10` | 2026-01-01T10:00:00Z |
+| `today+9h` | 今日 09:00 |
+| `26:00` | 明日 02:00 |
+| `5m` | エラー (量は時点ではない。now 起点なら `-5m` / `+5m`) |
+
+区間 (`parseTimeRange`):
+
+| 入力 | 端点の種類 | 解決 |
+|---|---|---|
+| `..` | — | 全区間 |
+| `1h..` | D.. | [now − 1h, …) |
+| `..1h` | ..D | (…, now + 1h) |
+| `-1h..` | R.. | [now − 1h, …) |
+| `+1h..` | R.. | [now + 1h, …) |
+| `1h..now` | D..A | [now − 1h, now) |
+| `1h..+2h` | D..R | [now + 1h, now + 2h) |
+| `1h..-2h` | D..R | [now − 3h, now − 2h) |
+| `-2h..-1h` | R..R | [now − 2h, now − 1h) |
+| `+1h..-1h` | R..R | [now + 1h, now − 1h) = 空 |
+| `1h..2h` | D..D | エラー |
+| `2026-01-01..1d` | A..D | [2026-01-01T00:00, 2026-01-02T00:00) |
+| `2026-01-01..+1d` | A..R | [2026-01-01T00:00, 2026-01-02T00:00) |
+| `-1h..2026-01-02` | R..A | [2026-01-01T23:00, 2026-01-02T00:00) |
+| `2026-01-01T23:30..27:00` | A..A | [2026-01-01T23:30, 2026-01-02T03:00) |
+| `23:00..26:00` | A..A | [今日 23:00, 明日 02:00) |
+| `23:00..01:00` | A..A | [今日 23:00, 今日 01:00) = 空 |
+
+演算を含む量 (sD) を端に置いた場合。`1h-2h` = −1h、`2h-1h` = +1h、`1h+2h` = +3h:
+
+| 入力 | 端点の種類 | 解決 |
+|---|---|---|
+| `2h-1h..` | sD.. | [now + 1h, …) |
+| `1h+2h..+2h` | sD..R | [now + 5h, now + 2h) = 空 |
+| `1h+2h..now-2h` | sD..A | [now + 1h, now − 2h) = 空 |
+| `1h-2h..` | sD.. | [now − 1h, …) |
+| `1h-2h..2026-01-02` | sD..A | [2026-01-01T23:00, 2026-01-02T00:00) |
+| `1h-2h..now+2h` | sD..A | [now + 1h, now + 2h) |
+| `1h-2h..03:00` | sD..A | [今日 02:00, 今日 03:00) |
+| `1h-2h..+2h` | sD..R | [now + 1h, now + 2h) |
+| `1h-2h..-2h` | sD..R | [now − 3h, now − 2h) |
+| `1h-2h..2h` | sD..D | [now − 1h, now + 1h) |
+| `1h-2h..2h-3h` | sD..sD | [now − 1h, now − 1h) = 空 |
+| `..1h-2h` | ..sD | (…, now − 1h) |
+| `2026-01-01..1h-2h` | A..sD | [2026-01-01T00:00, 2025-12-31T23:00) = 空 |
+| `2h..1h-2h` | D..sD | [now − 3h, now − 1h) |
+
+## 5. 出力
+
+### 5.1 時点
+
+- RFC 3339 の `YYYY-MM-DDTHH:MM:SS[.fff]±HH:MM` で出す。offset が 0 なら `Z` を出す。
+- 小数秒は値を落とさない最短の形にする。ms が 0 なら小数部を付けず、それ以外は末尾の 0 を削る (`.5`、`.25`、`.125`)。
+- offset を指定しなければ、その時点のローカル offset で出す。
+
+### 5.2 量
+
+```ts
+type Unit = 'w' | 'd' | 'h' | 'm' | 's' | 'ms'
+type FormatDurationOptions = {
+  maxUnits?: number      // 既定 2
+  maxUnit?: Unit         // 既定 'd'
+  minUnit?: Unit         // 既定 's'
+  digits?: number        // 既定 0。minUnit で打ち切った時の小数部の桁数
+  padUnits?: boolean     // 既定 false。true で 2 つ目以降の単位を 0 埋め (h / m / s は 2 桁、ms は 3 桁)
+  padDigits?: boolean    // 既定 false。true で小数部を digits 桁に固定、false は末尾の 0 を削る
+  roundingMode?: 'trunc'       // 既定。0 方向 (経過時間向け)
+               | 'expand'      // 0 から遠い方向 (残り時間向け)
+               | 'halfExpand'  // 四捨五入 (おおまかな表示向け)
+               | 'ceil' | 'floor' | 'halfEven'
+}
+```
+
+出す手順:
+
+1. 丸める前の値の、最大の非ゼロ単位 (maxUnit より上は使わない) から maxUnits 個の単位を取る。minUnit より下には行かない。この最後の単位が打ち切り位置になる。
+2. 打ち切り位置で丸める。打ち切り位置が minUnit なら、小数部 digits 桁の位置で丸める。丸めは符号を持つ値に対して roundingMode で行う。
+3. 丸めた値を、手順 1 から改めて出す。繰り上がりで最大の単位が上がった時、値はその単位ちょうど (60m → 1h、24h → 1d) になるので、数え直しても値は変わらない。
+
+- maxUnits の範囲内にあるゼロの単位も出す (`2h0m5s` を maxUnits 2 で → `2h0m`)。
+- digits の小数部は、打ち切り位置が minUnit の時だけ付ける。
+- 丸めた値が 0 なら `0` + minUnit (既定の設定で `0s`)。符号は付けない。
+- 負の値は先頭に `-` を付ける。
+- 例: `59m59.9s` を既定の設定と `roundingMode: 'expand'` で出すと `1h0m`。`{maxUnits: 1, maxUnit: 'ms', minUnit: 'ms'}` で 12345678ms を出すと `12345678ms`。`{maxUnits: 1, maxUnit: 'd', minUnit: 'd', digits: 4}` で 365.2422 日分の ms を出すと `365.2422d`。
+
+### 5.3 区間
+
+書かれた形を保った値 (§6 の TimeRangeRaw) を、その形のまま出す: `ts..ts` / `ts..dur` / `dur..ts` / `ts..` / `..ts` / `..`。時点は §5.1、量は §5.2 の規則で出す。
+
+### 5.4 正規化 (文字列 → 文字列)
+
+正規化は値を落とさない。
+
+- 時点: §5.1 の形。相対の表記は now を基準に絶対時刻へ解決する。
+- 量: §5.2 を `maxUnits` 無制限、`maxUnit: 'd'`、`minUnit: 'ms'` で出したもの。値が負なら `0-1h30m` の形にする (`-1h30m` は量として読めないため)。
+- 区間: 端の時点と量を上の規則で出したもの。
+
+# 第 2 部: TypeScript の API
+
+## 6. `@kawaz/timespec` (コア)
+
+Temporal に依存しない。値はすべて number (整数 ms)。
+
+```ts
+type EpochMs = number      // 時点
+type DurationMs = number   // 量
+type Offset = string       // "Z" か "±HH:MM"。コンテキストを作る時に検査する
+
+type ParserContextInit = { offset?: Offset; now?: EpochMs }
+
+type TimeRange = { since: EpochMs | null; until: EpochMs | null }
+// 書かれた形を保った区間。D の端点が相手の端点を起点にした時だけ、量のまま持つ
+type TimeRangeRaw = TimeRange
+                  | { since: EpochMs; duration: DurationMs }   // ts..dur
+                  | { duration: DurationMs; until: EpochMs }   // dur..ts
+
+type TimeSpec = { timerange: TimeRangeRaw } | { timestamp: EpochMs } | { duration: DurationMs }
+
+class TimespecError extends Error {
+  kind: 'syntax'              // 文法に合わない
+      | 'invalid_datetime'    // 存在しない日付、範囲外の時刻・offset
+      | 'out_of_range'        // 値の範囲を超える
+      | 'range_without_anchor'  // D..D
+  input: string
+  index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
+}
+
+type Result<T> =
+  | { ok: true;  value: T;         error: undefined }
+  | { ok: false; value: undefined; error: TimespecError }
+```
+
+エラーの message は原因と次の手を書く。例: `parseDuration('-1h')` は「量は符号で始められない。符号で始まる式は時点として読まれる。負の量は 0h-1h のように書く」。
+
+### 6.1 パース
+
+```ts
+// 作成時に now を確定する (省略時は作成時の現在時刻)。offset は省略したまま持つ
+const p = newParserContext(init?: ParserContextInit)
+p.now: EpochMs
+p.offset: Offset | undefined
+p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)
+
+p.parseTimestamp(s): EpochMs                     / p.parseTimestampSafe(s): Result<EpochMs>
+p.parseDuration(s): DurationMs                   / p.parseDurationSafe(s): Result<DurationMs>
+p.parseTimeRange(s): TimeRange                   / p.parseTimeRangeSafe(s): Result<TimeRange>
+p.parseTimeRangeRaw(s): TimeRangeRaw             / p.parseTimeRangeRawSafe(s): Result<TimeRangeRaw>
+p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEndsSafe(since?, until?): Result<TimeRange>
+p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
+```
+
+- 接尾辞なしは失敗で TimespecError を throw し、`Safe` 付きは Result を返す。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
+- 接尾辞は「種類 → 戻り値の型 → 失敗の返し方」の順に付ける (§7 の `parseTimeRangeRawTemporalSafe` など)。
+- `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように端点が別々の引数で来る時に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
+- `parse` の種類の判定: `..` を含めば区間、± / `now` / `today` / `@` / 日付 / 時刻のみで始まれば時点、それ以外は量。渡した文字列は全部同じ now で解決する。
+
+ショートハンド (コンテキストを作らずに呼ぶ):
+
+```ts
+parseTimestamp(s, init?) / parseTimestampSafe(s, init?)
+parseTimeRange(s, init?) / parseTimeRangeRaw(s, init?) / parseTimeRangeFromEnds(since?, until?, init?) / parse(strs, init?) と各 Safe
+parseDuration(s) / parseDurationSafe(s)          // 量は now にも offset にも依存しない
+```
+
+- 呼ぶたびに `newParserContext(init)` でコンテキストを作る (init.now を省略すれば、その呼び出し時点の現在時刻)。
+
+### 6.2 出力と正規化
+
+```ts
+formatTimestamp(ts: EpochMs, offset?: Offset): string
+formatDuration(d: DurationMs, opts?: FormatDurationOptions): string
+formatTimeRange(r: TimeRangeRaw, offset?: Offset, opts?: FormatDurationOptions): string
+formatTimeSpec(spec: TimeSpec, opts?: { offset?: Offset; duration?: FormatDurationOptions }): string
+
+normalizeTimestamp(s, init?): string
+normalizeDuration(s): string
+normalizeTimeRange(s, init?): string
+```
+
+- `offset` を省略すると、その時点のローカル offset で出す (§5.1)。
+- 時点と量の演算は number の `+` / `-` をそのまま使う。
+
+## 7. `@kawaz/timespec/temporal`
+
+コアをすべて re-export し、Temporal の入出力を足す。import 先をコアから変えるだけで同じ書き方のまま使える。コアだけを使う場合は、このモジュールを読み込まない。Temporal はグローバルの `Temporal` を使う。
+
+```ts
+// ParserContextInit.now に Temporal.Instant も渡せる
+type ParserContextInit = { offset?: Offset; now?: EpochMs | Temporal.Instant }
+
+type TimeRangeTemporal = { since: Temporal.Instant | null; until: Temporal.Instant | null }
+type TimeRangeRawTemporal = TimeRangeTemporal
+                          | { since: Temporal.Instant; duration: Temporal.Duration }
+                          | { duration: Temporal.Duration; until: Temporal.Instant }
+
+// newParserContext が返すコンテキストに加わるメソッド (各 Safe 版も加わる)
+p.parseTimestampTemporal(s): Temporal.Instant
+p.parseDurationTemporal(s): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
+p.parseTimeRangeTemporal(s): TimeRangeTemporal
+p.parseTimeRangeRawTemporal(s): TimeRangeRawTemporal
+
+// コアと同名で、受け付ける型を広げたもの
+formatTimestamp(ts: EpochMs | Temporal.Instant, offset?): string
+formatDuration(d: DurationMs | Temporal.Duration, opts?): string
+formatTimeRange(r: TimeRangeRaw | TimeRangeRawTemporal, offset?, opts?): string
+formatTimeSpec(spec, opts?): string
+```
+
+- `Temporal.Duration` を受け取る時、years / months / weeks が 0 でなければエラー、days は 24h として扱う。1ms 未満 (microseconds / nanoseconds) は halfExpand で ms に丸める。
