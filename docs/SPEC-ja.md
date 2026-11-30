@@ -156,17 +156,17 @@ endpoint    = point | amount
 |---|---|---|
 | Absolute | 起点を書いた日時の式 (point の 1 つ目の形) | `2026-01-01`、`now+2h`、`23:30`、`@0s`、`now/M` |
 | Relative | ± で始まる式 (offset_expr)。暦の単位と切り捨てを含められる | `+2h`、`-1h30m`、`-1M`、`-1D/D` |
-| SignedDuration | 符号なしで始まり、± の演算を含む期間 | `1h-2h` (= −1h)、`2h-1h`、`1h+2h` |
+| ComputedDuration | 符号なしで始まり、± の演算を含む期間 | `1h-2h` (= −1h)、`2h-1h`、`1h+2h` |
 | Duration | 符号なしで始まる、演算を含まない期間 (項 1 つ) | `2h`、`1h30m` |
 
-SignedDuration と Duration は書かれた形で分ける。演算を含めば、値の正負によらず SignedDuration になる。
+ComputedDuration と Duration は、符号で始まらない (相手の端点からの長さを表す) 点で同じで、違いは演算を含むかどうかだけ。演算を含めば、値の正負によらず ComputedDuration になる。この違いは起点の優先順位 (規則 1) にだけ効く。
 
 解決規則:
 
-1. 起点の優先順位は Absolute > Relative > SignedDuration > Duration とする。Absolute 以外の各端点は、もう一方の端点が自身より上位の種類であればその解決結果を起点にし、そうでなければ now を起点にする。
-2. 同じ種類どうし (Relative..Relative、SignedDuration..SignedDuration) は両方 now を起点にする。Duration..Duration はエラー (起点が決まらない)。
+1. 起点の優先順位は Absolute > Relative > ComputedDuration > Duration とする。Absolute 以外の各端点は、もう一方の端点が自身より上位の種類であればその解決結果を起点にし、そうでなければ now を起点にする。
+2. 同じ種類どうし (Relative..Relative、ComputedDuration..ComputedDuration) は両方 now を起点にする。Duration..Duration はエラー (起点が決まらない)。
 3. Absolute は単独で解決する (time_of_day の日付を補う場合だけ、もう一方の端点を参照する。規則 5)。
-4. Relative は、起点にその式の演算を左から順に適用する。SignedDuration は、起点に値をそのまま足す。Duration は、左の端点なら起点から引き、右の端点なら起点に足す。
+4. Relative は、起点にその式の演算を左から順に適用する (書いた符号のとおりに足し引きする)。ComputedDuration と Duration は、値の大きさ (絶対値) を、左の端点なら起点から引き、右の端点なら起点に足す。値の正負は向きを決めない。
 5. time_of_day の端点の日付: もう一方の端点が time_of_day 以外の Absolute なら、その解決結果の日付 (コンテキストのオフセットでの日付) を使う。それ以外は today の日付を使う。
 6. 解決した結果 since ≥ until になる区間はエラーにせず、空区間として受け入れる。
 
@@ -236,24 +236,25 @@ SignedDuration と Duration は書かれた形で分ける。演算を含めば�
 | `23:00..26:00` | Absolute..Absolute | [今日 23:00, 明日 02:00) |
 | `23:00..01:00` | Absolute..Absolute | [今日 23:00, 今日 01:00) = 空 |
 
-演算を含む期間 (SignedDuration) を端点に置いた場合。`1h-2h` = −1h、`2h-1h` = +1h、`1h+2h` = +3h:
+演算を含む期間 (ComputedDuration) を端点に置いた場合。`1h-2h` = −1h、`2h-1h` = +1h、`1h+2h` = +3h、`2h-15m` = +1h45m。値の正負によらず、大きさを左の端点なら引き、右の端点なら足す:
 
 | 入力 | 端点の種類 | 解決 |
 |---|---|---|
-| `2h-1h..` | SignedDuration.. | [now + 1h, …) |
-| `1h+2h..+2h` | SignedDuration..Relative | [now + 5h, now + 2h) = 空 |
-| `1h+2h..now-2h` | SignedDuration..Absolute | [now + 1h, now − 2h) = 空 |
-| `1h-2h..` | SignedDuration.. | [now − 1h, …) |
-| `1h-2h..2026-01-02` | SignedDuration..Absolute | [2026-01-01T23:00, 2026-01-02T00:00) |
-| `1h-2h..now+2h` | SignedDuration..Absolute | [now + 1h, now + 2h) |
-| `1h-2h..03:00` | SignedDuration..Absolute | [今日 02:00, 今日 03:00) |
-| `1h-2h..+2h` | SignedDuration..Relative | [now + 1h, now + 2h) |
-| `1h-2h..-2h` | SignedDuration..Relative | [now − 3h, now − 2h) |
-| `1h-2h..2h` | SignedDuration..Duration | [now − 1h, now + 1h) |
-| `1h-2h..2h-3h` | SignedDuration..SignedDuration | [now − 1h, now − 1h) = 空 |
-| `..1h-2h` | ..SignedDuration | (…, now − 1h) |
-| `2026-01-01..1h-2h` | Absolute..SignedDuration | [2026-01-01T00:00, 2025-12-31T23:00) = 空 |
-| `2h..1h-2h` | Duration..SignedDuration | [now − 3h, now − 1h) |
+| `2h-15m..` | ComputedDuration.. | [now − 1h45m, …) (`1h45m..` と同じ) |
+| `2h-1h..` | ComputedDuration.. | [now − 1h, …) |
+| `1h+2h..+2h` | ComputedDuration..Relative | [now − 1h, now + 2h) |
+| `1h+2h..now-2h` | ComputedDuration..Absolute | [now − 5h, now − 2h) |
+| `1h-2h..` | ComputedDuration.. | [now − 1h, …) |
+| `1h-2h..2026-01-02` | ComputedDuration..Absolute | [2026-01-01T23:00, 2026-01-02T00:00) |
+| `1h-2h..now+2h` | ComputedDuration..Absolute | [now + 1h, now + 2h) |
+| `1h-2h..03:00` | ComputedDuration..Absolute | [今日 02:00, 今日 03:00) |
+| `1h-2h..+2h` | ComputedDuration..Relative | [now + 1h, now + 2h) |
+| `1h-2h..-2h` | ComputedDuration..Relative | [now − 3h, now − 2h) |
+| `1h-2h..2h` | ComputedDuration..Duration | [now − 1h, now + 1h) |
+| `1h-2h..2h-3h` | ComputedDuration..ComputedDuration | [now − 1h, now + 1h) (両方 now 起点) |
+| `..1h-2h` | ..ComputedDuration | (…, now + 1h) |
+| `2026-01-01..1h-2h` | Absolute..ComputedDuration | [2026-01-01T00:00, 2026-01-01T01:00) |
+| `2h..1h-2h` | Duration..ComputedDuration | [now − 1h, now + 1h) |
 
 定義域がある場合。定義域の上端を `now` にしたコンテキスト (過去のログの検索):
 
