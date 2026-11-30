@@ -263,6 +263,8 @@ type FormatDurationOptions = {
 
 # 第 2 部: TypeScript の API
 
+文法と意味 (第 1 部) は文字列だけを定める。number などの文字列以外の入力をどう受けるかは、各言語の API が決める。
+
 ## 6. `@kawaz/timespec` (コア)
 
 Temporal に依存しない。値はすべて number (整数 ms)。
