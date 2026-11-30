@@ -58,7 +58,7 @@ point_op    = sign point_term                   // 加減算
             | "/" trunc_unit                    // 切り捨て
 point_term  = (number unit | \d+ cal_unit)+     // 日時に加減算する項。暦の単位 (日付の加減算) を含められる
 cal_unit    = "Y" | "M" | "D"                   // 年・月・暦の日。数は整数だけ
-trunc_unit  = "Y" | "M" | "d" | "h" | "m" | "s" | weekday
+trunc_unit  = "Y" | "M" | "D" | "h" | "m" | "s" | weekday
 weekday     = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat"
 anchor      = "now" | "today" | datetime | time_of_day | epoch
 epoch       = "@" term                          // epoch + term。単位は必須
@@ -85,6 +85,7 @@ endpoint    = point | amount
 - 数には必ず単位が要る。数字だけの並び (`500`、`20260101`、`2700`) はどこにも書けず、エラーになる。
 - `2026-01-01T10:00-05:00` の `-05:00` は utc_offset、`2026-01-01T10:00-30m` の `-30m` は加減算の項として解釈する。コロンの有無と単位の有無で決まり、曖昧にならない。
 - 期間の単位や切り捨ての単位で表記が重なる場合は、最長一致で解釈する (`1ms` はミリ秒、`1mins` は分、`/mon` は月曜、`/m` は分、`/sat` は土曜、`/s` は秒)。
+- 1 つの項 (term / point_term) の中の単位は、順序も重複も問わない。すべて合計する (`30m1h` = `1h30m`、`1h1h` = 2h)。入力値を機械的に連結して渡す用途を想定している。
 - 暦の単位と切り捨ては日時の式の中だけで書ける。期間の式 (amount) と epoch の項には書けない (期間としての `1M` はエラー)。
 
 ## 4. 意味
@@ -118,9 +119,9 @@ endpoint    = point | amount
 
 切り捨て (`/` の後ろの単位):
 
-- 日時を、コンテキストのオフセット (省略されていればローカル時刻) での年・月・日・時・分・秒・ms の値に分け、指定した単位より下の値を最小値にする。`/s` は ms を 0、`/m` は秒以下を 0、`/h` は分以下を 0、`/d` は時刻を 00:00、`/M` は日を 1 日にして時刻を 00:00、`/Y` は 1 月 1 日 00:00 にする。
+- 日時を、コンテキストのオフセット (省略されていればローカル時刻) での年・月・日・時・分・秒・ms の値に分け、指定した単位より下の値を最小値にする。`/s` は ms を 0、`/m` は秒以下を 0、`/h` は分以下を 0、`/D` は時刻を 00:00、`/M` は日を 1 日にして時刻を 00:00、`/Y` は 1 月 1 日 00:00 にする。
 - 曜日名は、その日を含めて直前のその曜日の 00:00 にする (2026-11-30 は月曜なので、`/mon` は 11/30、`/fri` は 11/27)。
-- `today` は `now/d` と同じ。
+- `today` は `now/D` と同じ。
 
 日時の値の検査:
 
@@ -147,7 +148,7 @@ endpoint    = point | amount
 | 種類 | 形 | 例 |
 |---|---|---|
 | Absolute | 起点を書いた日時の式 (point の 1 つ目の形) | `2026-01-01`、`now+2h`、`23:30`、`@0s`、`now/M` |
-| Relative | ± で始まる式 (offset_expr)。暦の単位と切り捨てを含められる | `+2h`、`-1h30m`、`-1M`、`-1D/d` |
+| Relative | ± で始まる式 (offset_expr)。暦の単位と切り捨てを含められる | `+2h`、`-1h30m`、`-1M`、`-1D/D` |
 | SignedDuration | 符号なしで始まり、± の演算を含む期間 | `1h-2h` (= −1h)、`2h-1h`、`1h+2h` |
 | Duration | 符号なしで始まる、演算を含まない期間 (項 1 つ) | `2h`、`1h30m` |
 
@@ -173,6 +174,8 @@ SignedDuration と Duration は書かれた形で分ける。演算を含めば�
 | `1h30m` | 5400000 |
 | `500` | エラー (単位が要る。`500ms` と書く) |
 | `5mins` | 300000 |
+| `30m1h` | 5400000 (順序は問わない) |
+| `1h1h` | 7200000 (重複は合計する) |
 | `1m-2m+3m` | 120000 |
 | `0h-1h` | −3600000 |
 | `0.4ms0.4ms` | 1 (0.8 を 1 回だけ丸める) |
@@ -242,8 +245,8 @@ SignedDuration と Duration は書かれた形で分ける。演算を含めば�
 | `now/s` | 2026-11-30T15:20:45Z |
 | `now/m` | 2026-11-30T15:20:00Z |
 | `now/h` | 2026-11-30T15:00:00Z |
-| `now/d` | 2026-11-30T00:00:00Z (`today` と同じ) |
-| `now-1d/d+16h30m` | 2026-11-29T16:30:00Z (昨日の 16:30) |
+| `now/D` | 2026-11-30T00:00:00Z (`today` と同じ) |
+| `now-1d/D+16h30m` | 2026-11-29T16:30:00Z (昨日の 16:30) |
 | `now/M` | 2026-11-01T00:00:00Z (今月 1 日) |
 | `now/M+1M-1D` | 2026-11-30T00:00:00Z (今月の末日) |
 | `now/Y` | 2026-01-01T00:00:00Z |
@@ -309,12 +312,14 @@ type FormatDurationOptions = {
 
 入力の端点の形 (両方の端点が日時、または一方が日時で他方が期間) を保った区間を、その形のまま出力する: `日時..日時` / `日時..期間` / `期間..日時` / `日時..` / `..日時` / `..`。日時は §5.1、期間は §5.2 の規則で出力する。TypeScript の API では §6 の `TimeRangeRaw` がこの形にあたる。
 
+期間の端点を持つ区間で期間が負の場合はエラー (書き出した文字列を解釈し直すと別の区間になるため。例: 期間 −1h..X は −1h..X と書き出され、Relative として [X − 1h, X) に解決される)。
+
 ### 5.4 正規化 (文字列 → 文字列)
 
 正規化した文字列を解釈し直すと、元の文字列と同じ値になる (精度を落とさない)。
 
 - 日時: §5.1 の形。相対の表記は now を基準に絶対時刻へ解決する。
-- 期間: §5.2 の規則を `maxUnits` 無制限、`maxUnit: 'd'`、`minUnit: 'ms'` で適用して出力した文字列。値が負なら `0s-1h30m` の形にする (`-1h30m` は期間として解釈できないため)。
+- 期間: §5.2 の規則を `maxUnits` 無制限、`maxUnit: 'd'`、`minUnit: 'ms'` で適用して出力した文字列。値が負なら `0ms-1h30m0s0ms` の形にする (`-1h30m0s0ms` は期間として解釈できないため。先頭のゼロの項は `0` + minUnit)。
 - 区間: 端点の日時と期間を上の規則で出力したもの。
 
 # 第 2 部: TypeScript の API
@@ -346,6 +351,7 @@ class TimespecError extends Error {
       | 'out_of_range'        // 値の範囲を超える
       | 'range_without_anchor'  // Duration..Duration
       | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
+      | 'negative_duration'   // 区間の期間の端点が負 (§5.3)
   input: string | number
   index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
 }
@@ -425,6 +431,7 @@ p.parseTimestampTemporal(s: string | EpochMs): Temporal.Instant
 p.parseDurationTemporal(s: string | DurationMs): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
 p.parseTimeRangeTemporal(s): TimeRangeTemporal
 p.parseTimeRangeRawTemporal(s): TimeRangeRawTemporal
+p.parseTimeRangeFromEndsTemporal(since?, until?): TimeRangeTemporal
 
 // コアと同名で、受け付ける型を広げたもの
 formatTimestamp(ts: EpochMs | Temporal.Instant, offset?): string
