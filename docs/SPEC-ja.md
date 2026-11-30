@@ -287,7 +287,8 @@ class TimespecError extends Error {
       | 'invalid_datetime'    // 範囲外の月・日・分・秒・offset
       | 'out_of_range'        // 値の範囲を超える
       | 'range_without_anchor'  // D..D
-  input: string
+      | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
+  input: string | number
   index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
 }
 
@@ -307,8 +308,8 @@ p.now: EpochMs
 p.offset: Offset | undefined
 p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)
 
-p.parseTimestamp(s): EpochMs                     / p.parseTimestampSafe(s): Result<EpochMs>
-p.parseDuration(s): DurationMs                   / p.parseDurationSafe(s): Result<DurationMs>
+p.parseTimestamp(s: string | EpochMs): EpochMs     / p.parseTimestampSafe(s: string | EpochMs): Result<EpochMs>
+p.parseDuration(s: string | DurationMs): DurationMs / p.parseDurationSafe(s: string | DurationMs): Result<DurationMs>
 p.parseTimeRange(s): TimeRange                   / p.parseTimeRangeSafe(s): Result<TimeRange>
 p.parseTimeRangeRaw(s): TimeRangeRaw             / p.parseTimeRangeRawSafe(s): Result<TimeRangeRaw>
 p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEndsSafe(since?, until?): Result<TimeRange>
@@ -318,6 +319,8 @@ p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): 
 - 接尾辞なしは失敗で TimespecError を throw し、`Safe` 付きは Result を返す。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
 - 接尾辞は「種類 → 戻り値の型 → 失敗の返し方」の順に付ける (§7 の `parseTimeRangeRawTemporalSafe` など)。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように端点が別々の引数で来る時に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
+- `parseTimestamp` と `parseDuration` (各 Safe 版、ショートハンド、§7 の Temporal 版を含む) は number も受け付け、ms としてそのまま値にする。検査するのは、有限の整数であること (NaN・Infinity・小数はエラー。ms 未満を黙って捨てない) と値の範囲 (§4.1 / §4.2) だけ。それ以外の関数の引数は文字列だけ (`parse` は number だと時点か量か決まらない)。
+- 文字列の `^\d+$` はエラー (§3)。単位の無い数字を受けたいアプリは、単位を決めて付けてから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
 - `parse` の種類の判定: `..` を含めば区間、± / `now` / `today` / `@` / 日付 / 時刻のみで始まれば時点、それ以外は量。渡した文字列は全部同じ now で解決する。
 
 ショートハンド (コンテキストを作らずに呼ぶ):
@@ -360,8 +363,8 @@ type TimeRangeRawTemporal = TimeRangeTemporal
                           | { duration: Temporal.Duration; until: Temporal.Instant }
 
 // newParserContext が返すコンテキストに加わるメソッド (各 Safe 版も加わる)
-p.parseTimestampTemporal(s): Temporal.Instant
-p.parseDurationTemporal(s): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
+p.parseTimestampTemporal(s: string | EpochMs): Temporal.Instant
+p.parseDurationTemporal(s: string | DurationMs): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
 p.parseTimeRangeTemporal(s): TimeRangeTemporal
 p.parseTimeRangeRawTemporal(s): TimeRangeRawTemporal
 
