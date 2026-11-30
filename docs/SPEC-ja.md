@@ -97,7 +97,8 @@ endpoint    = point | amount
 
 日時の値の検査:
 
-- 月は 01–12、日はその月に存在する日だけ (`2026-02-30` はエラー)。
+- 月は 01–12。範囲外 (`00`、`13`) はエラー。
+- 日は 01–31。その月の日数を超えた分は翌月に繰り越す (`2026-04-31` = `2026-05-01`、`2026-02-30` = `2026-03-02`)。日の `00` はエラー。日の上限は裁定待ち ([TS-Q11](QUESTIONS.md))。
 - 時は 00–99。24 以上は翌日以降に繰り越す (`2026-01-01T26:00` = `2026-01-02T02:00`、`26:00` = 明日の 02:00)。
 - 分と秒は 00–59。秒の 60 (うるう秒) はエラー。
 - 小数秒は 3 桁まで。
@@ -280,7 +281,7 @@ type TimeSpec = { timerange: TimeRangeRaw } | { timestamp: EpochMs } | { duratio
 
 class TimespecError extends Error {
   kind: 'syntax'              // 文法に合わない
-      | 'invalid_datetime'    // 存在しない日付、範囲外の時刻・offset
+      | 'invalid_datetime'    // 範囲外の月・日・分・秒・offset
       | 'out_of_range'        // 値の範囲を超える
       | 'range_without_anchor'  // D..D
   input: string
