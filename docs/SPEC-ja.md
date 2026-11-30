@@ -55,9 +55,12 @@ offset_expr = sign term (sign term)*            // ± で始まる
 anchor      = "now" | "today" | datetime | time_of_day | epoch
 epoch       = "@" term                          // epoch + term。単位は必須
 datetime    = date ("T" clock)? utc_offset?
+            | date_basic "T" clock_basic utc_offset?        // 区切りなしの形。T が必須
 time_of_day = hh ":" mi (":" ss ("." frac)?)? utc_offset?    // 時刻のみ。コロンが必須
 clock       = hh (":" mi (":" ss ("." frac)?)?)?
+clock_basic = hh (mi (ss ("." frac)?)?)?
 date        = \d{4} "-" \d{2} "-" \d{2}
+date_basic  = \d{8}                                         // yyyymmdd
 hh          = \d{2}
 mi          = \d{2}
 ss          = \d{2}
@@ -69,7 +72,8 @@ range       = endpoint? ".." endpoint?          // ".." だけなら全区間
 endpoint    = point | amount
 ```
 
-- 先頭が `\d{4}-\d{2}-\d{2}` なら datetime、`\d{2}:` なら time_of_day、それ以外の数字なら amount として読む。
+- 先頭が `\d{4}-\d{2}-\d{2}` か `\d{8}T` なら datetime、`\d{2}:` なら time_of_day、それ以外の数字なら amount として読む。数字だけの並び (`20260101`、`2700`) は日付や時刻ではなく、素の number (ms) になる。
+- 区切りなしの形 (`20260101T2330`) でも、utc_offset はコロン付き (`+09:00`) か `Z` だけを受け付ける。
 - 時点の式の 2 項目以降と offset_expr の項には単位が要る (`now+100` は書けない)。
 - `T10:00-05:00` の `-05:00` は utc_offset、`T10:00-30m` の `-30m` は項として読む。コロンの有無と単位の有無で決まり、曖昧にならない。
 
