@@ -62,6 +62,8 @@ origin: "自リポ TODO"
 | format | 1ms 未満を捨てて出力する | ns まで出力する |
 | 文法 | 同じ | 小数秒 9 桁、`us` / `ns` の単位を入れるか |
 
+ただし IANA のタイムゾーンは、Temporal が無くても `Intl.DateTimeFormat` だけで、tz のデータを同梱せずに実装できることを確かめた ([findings](../findings/2026-12-02-intl-timezone-without-tzdb.md))。コアでも予約した `tz` キーを実装できるので、Temporal 版にしか無い価値は ns の精度になる。
+
 役割の候補は「ms の包み直し (今)」「ns + tz の実装」「サブパッケージを持たない」の 3 つ。どれにするかによって、Instant を受け付けるか、now を ns で持つか、などの個別の判断が全部変わる。
 
 ## TODO
