@@ -10,11 +10,11 @@ origin: "自リポ TODO"
 
 ## 概要
 
-外部レビュー 2 件 (以下 R1、R2) の指摘を、元の設計意図と照らして採用・却下に仕分けた。採用分は kawaz の OK が出てから SPEC-ja.md に反映する。既決を覆すものは [QUESTIONS.md](../QUESTIONS.md) の RV-Q* で裁定待ち。
+外部レビュー 2 件 (以下 R1、R2) の指摘を、元の設計意図と照らして採用・却下に仕分けた。既決を覆すものは RV-Q* として裁定を取った (下の「確定した裁定」)。
 
 ## 採用 (反映待ち)
 
-1. formatDuration に Temporal.Duration を渡した時は、ns の精度のまま手順 2 で 1 回だけ丸める (パース側の halfExpand は残す)
+1. (取り下げ) formatDuration に Temporal.Duration を渡した時の二重丸め: Temporal 版を ns の実装にした (LN-Q6) ので起きない
 2. §3 の判定の手順 1 番目から `\d{8}T` を外し、4 番目で datetime と決めた後は §3 の datetime の文法で `T` / `t` / 空白と時刻を読むと書く
 3. datetime の時刻欄・オフセット欄は、演算の `T` より優先して最長一致で読む (`2026-01-01T09:30Z` を「日付 + `T09:30Z`」と読まない)
 4. まとめて 1 回だけ丸める条件に `T` を入れ、判定は複合項を「暦の加減算 → 期間の加減算」に展開した後の並びで行う
@@ -26,13 +26,13 @@ origin: "自リポ TODO"
 10. コンテキストを書き出す時、日付と時刻の間の空白は `T` にする
 11. 256 文字の上限は利用者が渡した式 1 つごとに数える (定義域の `<min>..<max>` の連結、FromEnds の 2 つの端点、コンテキストの now はそれぞれ別)
 12. 規則 5 の用語を「起点が time_of_day の端点」に揃え、`13:00+1D..15:00` が空区間になる例と、`2026-01-01T25:00-2h..27:00` の例を §4.5 に足す
-13. formatDuration で maxUnit / minUnit の片方だけを指定した時は、省いた側の既定値を指定した側に寄せる。両方を指定して矛盾した時だけ RangeError。digits の上限は「その実装の精度の単位を minUnit で区別できる桁数」(精度が ms なら s: 3、m: 5、h: 7、d: 8、w: 9)。精度を第 1 部でどう書くかは [多言語展開の issue](2026-12-02-precision-and-temporal-role.md) に従う
-14. TimespecError の input / index: input は失敗した文字列そのもの (FromEnds なら失敗した側の端点、parse なら失敗した要素)、number なら index は 0。Duration..Duration は区間の文字列で index は `..` の位置、FromEnds は右の端点の文字列で index は 0。配列の何番目かは持たない。Offset 型でも小文字の `z` を受け付ける
+13. formatDuration で maxUnit / minUnit の片方だけを指定した時は、省いた側の既定値を指定した側に寄せる。両方を指定して矛盾した時だけ RangeError。digits の上限は「その実装の精度の単位を minUnit で区別できる桁数」(精度が ms なら s: 3、m: 5、h: 7、d: 8、w: 9。ns なら s: 9、m: 11、h: 13、d: 14、w: 15)
+14. TimespecError の input / index: input は失敗した文字列そのもの (FromEnds なら失敗した側の端点、parse なら失敗した要素)。Duration..Duration は区間の文字列で index は `..` の位置、FromEnds は右の端点の文字列で index は 0。配列の何番目かは持たない。Offset 型でも小文字の `z` を受け付ける
 15. normalize 系の出力オフセットは init.offset、無ければローカル
 16. init の文字列の値 (`offset`、`min`、`max`、将来の `tz`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` はローカル時刻、`min: ""` はその側が無制限)。now は number なので対象外
 17. ParserContextInit の各キーを `?: T | undefined` にする (`exactOptionalPropertyTypes` が有効でも p の値をそのまま init に渡せるように)
-18. parseDurationTemporal の値は「hours / minutes / seconds / milliseconds に大きい方から分解した値」と書く (Temporal 版の役割が決まった後に見直す)
-19. 月の日あふれの扱いを Temporal と比べた 1 文 (RV-Q4 の裁定に従って書く)
+18. (取り下げ) parseDurationTemporal の値の形: Temporal 版を ns の実装にし、関数名も揃える (LN-Q6) ので、Temporal 版の細部と一緒に決め直す
+19. RV-Q4 の裁定 (月末に丸める) を §4.2 に書き、Temporal の既定 (constrain) と同じ結果になることを添える
 20. `/W`・`/w`・`/d`・`/y` は字句として認識してエラーにし、専用のメッセージで案内する。`/W` は「週の始まりは地域でも言語・規格でも日曜と月曜に割れているため /W は無い。月曜始まりなら /mon、日曜始まりなら /sun と書く」
 21. padFirstUnit は全単位を対象にし、w / d / h / m / s は 2 桁、ms (足すなら us / ns も) は 3 桁に満たない時に埋め、超えたらそのまま出力する (100d、100h)。d / w を除外していたのは「単位の最大の桁数」という目的に合わない軸だったため。padUnits (2 つ目以降) は今のまま、上の単位で決まる上限の桁数で埋める (w の後の d は 0〜6 なので 1 桁)
 22. formatDuration の手順 1 に、負の値は絶対値で分解してから符号を付けると書く
@@ -56,6 +56,6 @@ origin: "自リポ TODO"
 
 ## 受け入れ条件
 
-- [ ] 採用 1〜22 が SPEC-ja.md に反映されている
+- [ ] 採用 2〜17、19〜22 が SPEC-ja.md に反映されている
 - [ ] RV-Q1、RV-Q3、RV-Q4、RV-Q5 の裁定が SPEC-ja.md に反映されている (RV-Q5 は 2026-12-02 に b: 起点を省いた式の最初の項にもオフセットを書ける。説明は「オフセットは直前の暦の演算に掛かり、演算の位置は問わない」)
 - [ ] §4.5 の表が変更後の規則で検算されている

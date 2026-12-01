@@ -19,40 +19,7 @@
 
 ## 裁定待ち
 
-### 👺LN-Q2: 秒より小さい単位 (ms / us / ns) の長い形
-
-`us` / `ns` を足すことは確定。今は `ms` にも長い形が無い。秒以上の単位には長い形 (`seconds`、`mins` など) がある。
-
-- [ ] a (推奨): 長い形は足さない。よく書かれる別名 (`msec`、`millis`、`milliseconds`、`usec`、`micros`、`microseconds`、`nsec`、`nanos`、`nanoseconds`) は字句として認識し、短い形を案内するエラーにする
-- [ ] b: 長い形を足して、秒以上の単位と対称にする (`milliseconds` / `millisecond`、`microseconds` / `microsecond`、`nanoseconds` / `nanosecond`)
-
-秒より小さい単位を長い形で書く人はまれで、対称性のためだけに長い表記を増やすことになる。a でも雰囲気で書いた人には正しい書き方が返る (`/W` や `today` と同じ方針)。エラーを後から受け付けに変えても既存の入力の意味は変わらないので、必要になったら足せる。
-
-### 👺LN-Q7: マイクロ秒の `µs` / `μs` を受け付けるか
-
-マイクロの記号は U+00B5 (MICRO SIGN) と U+03BC (GREEK SMALL LETTER MU) の 2 通りある。Go の `time.ParseDuration` は両方を受け付ける。
-
-- [ ] a (推奨): パースでは `µs` (U+00B5) と `μs` (U+03BC) の両方を `us` と同じに受け付ける。出力と正規化は常に `us`
-- [ ] b: 受け付けない (`us` だけ)
-
-a なら、他のツールの出力 (Go の `Duration.String()` は `µs` を出す) をそのまま貼れる。両方を受け付けるので、字の取り違えも起きない。非 ASCII の字が入るのは期間の単位のここだけになる (UTF-16 で 1 code unit なので、§2 の文字数の数え方と index は変わらない)。
-
-### 👺LN-Q5: エラーの分類を第 1 部で定義するか
-
-今は TS の `TimespecError` の kind の名前 (`out_of_range` など) を第 1 部でも使っている。テストケースの fixture で期待するエラーを書くにも、言語中立の分類が要る。
-
-- [ ] a (推奨): 第 1 部で `syntax`、`invalid_datetime`、`out_of_range`、`range_without_anchor`、`invalid_context` の 5 つを定義し、各言語はこれを自分の形 (TS なら kind) で表す。`invalid_number` (number の引数の誤り) は API の話なので第 2 部だけに置く
-- [ ] b: その他
-
-### 👺LN-Q6: Temporal 版の役割とパッケージの構成
-
-[issue](issue/2026-12-02-precision-and-temporal-role.md)。タイムゾーンは Temporal 版で扱う方針 (Intl は使わない) が決まり、Temporal 版にしか無いものは ns の精度と IANA のタイムゾーンになった。
-
-- [ ] a (推奨): Temporal 版は ns + tz の実装にする。構成は kawaz の案どおり、版ごとのサブパッケージ (`/ms`、`/temporal`、将来の `/timespec`) で関数名を揃え、直下は `/ms` を re-export する。`parseTimestampTemporal` のような接尾辞はやめる
-- [ ] b: Temporal 版は今のまま (ms の結果を Temporal の型に包み直す)
-- [ ] c: Temporal 版を持たない
-
-a にすると、§7 の型と関数の一覧を全部書き直すことになる。レビューの採用 1 (Temporal.Duration を format に渡した時の二重丸め) と 18 (parseDurationTemporal の値の形) は、ns の実装では起きない・形が変わるので、a ならこの 2 つは取り下げる。
+(なし)
 
 ## 確認待ち
 
