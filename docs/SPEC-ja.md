@@ -419,7 +419,7 @@ implied_rel = point_term utc_offset? (trunc_op | time_op)*   // 符号なしで�
 
 | オプション | 既定 | 意味 |
 |---|---|---|
-| maxUnits | 2 | 表示の幅をそろえるために確保する単位の数 (1 以上の整数) |
+| maxUnits | 2 | 表示の幅をそろえるために確保する単位の数 (1 以上) |
 | maxUnit | `d` | 使う最大の単位 |
 | minUnit | `s` | 使う最小の単位。実装の精度より細かい単位は指定できない |
 | digits | 0 | minUnit で打ち切った場合の小数部の桁数 (0 以上の整数)。上限は、実装の精度の単位を minUnit で区別できる桁数 (精度が ms の実装なら s: 3、m: 5、h: 7、d: 8、w: 9。ns の実装なら s: 9、m: 11、h: 13、d: 14、w: 15) |
@@ -615,7 +615,7 @@ normalizeTimeRange(s: string, init?): string     / normalizeTimeRangeSafe(s: str
 - `offset` を省略すると、その日時のローカルのオフセットで出力する (§5.1)。
 - normalize 系の関数は、日時を `init.offset` で出力する。`init.offset` が無ければ、その日時のローカルのオフセットで出力する (§5.1)。
 - format 系の関数に不正なオプション (`maxUnit` と `minUnit` を両方指定して `maxUnit` が `minUnit` より小さい単位、`minUnit` が実装の精度 (ms) より細かい `us`・`ns`、`maxUnits` が 1 未満、`digits` が 0 未満・整数でない・§5.2 の上限 (この版では minUnit が ms なら 0、s: 3、m: 5、h: 7、d: 8、w: 9) を超える、不正な `offset` など) を渡した場合は RangeError を throw する。TimespecError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を投げるのと同じ)。
-- format 系の関数に不正な値 (NaN・Infinity・整数でない値、§4.2 の範囲を超える EpochMs、§4.1 の範囲を超える DurationMs) を渡した場合も、オプションの誤りと同じく RangeError を throw する。
+- format 系の関数に不正な値 (NaN・Infinity・整数でない値、§6 の範囲を超える EpochMs や DurationMs) を渡した場合も、オプションの誤りと同じく RangeError を throw する。
 - `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0s-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 
 ### 6.3 コンテキストの文字列
