@@ -47,6 +47,55 @@ b にすると、日付の順序が崩れない (繰り上げでは 01-31 + 1M =
 
 書けるようにしても、文法の曖昧さ (単位の無い `-08:00` は項にならない) や、規則 5・定義域・RV-Q1 との衝突は見つからなかった。演算を掛ける値は、単体では now、区間の端点では相手の端点で決まる。b なら `-1D/D+09:00` は書けて `-1D+09:00/D` は書けない、という位置による非対称も消える。
 
+### 👺LN-Q1: 第 1 部で決める値の範囲
+
+[issue](issue/2026-12-02-precision-and-temporal-role.md)、[調査](research/2026-12-02-time-types-precision-range.md)。時刻型の範囲は言語で大きく違う (JS / Temporal は ±275760 年、Python / .NET / Protocol Buffers は 1〜9999 年、Java は ±10 億年)。期間型も Go は ±292 年、.NET は ±29227 年、Protocol Buffers は ±10000 年。
+
+- [ ] a (推奨): 第 1 部では全実装が満たす最低限の範囲だけを決め、超える範囲は実装が決める (範囲外は out_of_range)。日時は 0001-01-01〜9999-12-31 (UTC)、期間は ±315,576,000,000 秒 (Protocol Buffers の Duration と同じ約 1 万年。日時の範囲の差を覆う)。TS のコアは今の 0000〜275760 年を実装の範囲として持つ
+- [ ] b: 第 1 部で範囲を 1 つに固定する
+
+最低限を 0001 年からにするのは、Python・.NET・Protocol Buffers が年 0 を持たないため。年 0 を必須にすると、それらの言語ではメインの型で実装できない。
+
+### 👺LN-Q2: 期間の単位に `us` / `ns` を足すか
+
+[SPEC-ja.md §3](SPEC-ja.md)。Go (`time.ParseDuration`)、Kotlin (`Duration.parse`)、jiff は `us` / `ns` を受け付ける。
+
+- [ ] a (推奨): `us` と `ns` を足す (長い形 `microseconds` / `microsecond`、`nanoseconds` / `nanosecond` も)。精度より細かい値は §4.1 の丸めに従う (今の `0.4ms` と同じ扱いで、新しい規則は要らない)。`µs` は U+00B5 と U+03BC の 2 通りの字があり取り違えるので受け付けない
+- [ ] b: 足さない (ns の実装でも `0.000001ms` のように書く)
+
+a なら、ms の実装も ns の実装も同じ文字列を受け付けられる。今は `ms` に長い形が無いので、`milliseconds` / `millisecond` もあわせて足すと揃う。
+
+### 👺LN-Q3: 期間の正規化で 0 と負の値に使う単位
+
+[SPEC-ja.md §5.4](SPEC-ja.md)。今は `0ms` と `0ms-1h30m`。ms は TS 実装の精度に由来する。
+
+- [ ] a (推奨): `0s` と `0s-1h30m` にする (精度に依存しない。Go の `Duration.String()` も 0 を `0s` と出す)
+- [ ] b: `0ms` のまま (どの実装でも解釈できる)
+
+### 👺LN-Q4: us / ns を出力する時の桁数と、精度より細かい minUnit
+
+[SPEC-ja.md §5.2](SPEC-ja.md)。LN-Q2 で a を選んだ場合に要る。
+
+- [ ] a (推奨): padUnits / padFirstUnit で us と ns は ms と同じく 3 桁で埋める。minUnit に実装の精度より細かい単位 (ms の実装での `'us'` など) を渡したら RangeError
+- [ ] b: その他
+
+### 👺LN-Q5: エラーの分類を第 1 部で定義するか
+
+今は TS の `TimespecError` の kind の名前 (`out_of_range` など) を第 1 部でも使っている。テストケースの fixture で期待するエラーを書くにも、言語中立の分類が要る。
+
+- [ ] a (推奨): 第 1 部で `syntax`、`invalid_datetime`、`out_of_range`、`range_without_anchor`、`invalid_context` の 5 つを定義し、各言語はこれを自分の形 (TS なら kind) で表す。`invalid_number` (number の引数の誤り) は API の話なので第 2 部だけに置く
+- [ ] b: その他
+
+### 👺LN-Q6: Temporal 版の役割とパッケージの構成
+
+[issue](issue/2026-12-02-precision-and-temporal-role.md)。タイムゾーンは Temporal 版で扱う方針 (Intl は使わない) が決まり、Temporal 版にしか無いものは ns の精度と IANA のタイムゾーンになった。
+
+- [ ] a (推奨): Temporal 版は ns + tz の実装にする。構成は kawaz の案どおり、版ごとのサブパッケージ (`/ms`、`/temporal`、将来の `/timespec`) で関数名を揃え、直下は `/ms` を re-export する。`parseTimestampTemporal` のような接尾辞はやめる
+- [ ] b: Temporal 版は今のまま (ms の結果を Temporal の型に包み直す)
+- [ ] c: Temporal 版を持たない
+
+a にすると、§7 の型と関数の一覧を全部書き直すことになる。レビューの採用 1 (Temporal.Duration を format に渡した時の二重丸め) と 18 (parseDurationTemporal の値の形) は、ns の実装では起きない・形が変わるので、a ならこの 2 つは取り下げる。
+
 ## 確認待ち
 
 (なし)
