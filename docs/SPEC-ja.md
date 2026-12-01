@@ -352,11 +352,12 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 ```ts
 type Unit = 'w' | 'd' | 'h' | 'm' | 's' | 'ms'
 type FormatDurationOptions = {
-  maxUnits?: number      // 既定 2
+  maxUnits?: number      // 既定 2。表示の幅をそろえるために確保する単位の数
   maxUnit?: Unit         // 既定 'd'
   minUnit?: Unit         // 既定 's'
   digits?: number        // 既定 0。minUnit で打ち切った場合の小数部の桁数
   padUnits?: boolean     // 既定 false。true で 2 つ目以降の単位を 0 埋め (h / m / s は 2 桁、ms は 3 桁)
+  padFirstUnit?: '0' | ' '  // 既定は埋めない。最初の単位を、その単位の最大の桁数 (h / m / s は 2 桁、ms は 3 桁) まで指定の文字で埋める。d と w は上限が無いので埋めない
   padDigits?: boolean    // 既定 false。true で小数部を digits 桁に固定、false は末尾の 0 を削る
   roundingMode?: 'trunc'       // 既定。0 方向 (経過時間向け)
                | 'expand'      // 0 から遠い方向 (残り時間向け)
@@ -367,14 +368,15 @@ type FormatDurationOptions = {
 
 出力の手順:
 
-1. 丸める前の値を各単位に分解し、その単位の数が 0 でない最大の単位 (maxUnit を上限とする) から小さい方へ、最大 maxUnits 個の単位を選ぶ (minUnit より小さい単位は使わない)。選んだ最後の単位が打ち切り位置になる。0 でない単位が minUnit 以上に無い場合 (既定の設定で 500ms など) は、minUnit を打ち切り位置にする。
+1. 丸める前の値を各単位に分解し、その単位の数が 0 でない最大の単位 (maxUnit を上限とする) から小さい方へ、最大 maxUnits 個の単位を選ぶ (minUnit より小さい単位は使わない)。minUnit に達して maxUnits 個に満たない場合は、選んだ単位より上の単位を (maxUnit を超えない範囲で) 0 として足し、maxUnits 個にそろえる。0 でない単位が minUnit 以上に無い場合 (既定の設定で 500ms や 0) は、minUnit から上へ maxUnits 個を選ぶ。選んだ最後の (最も小さい) 単位が打ち切り位置になる。
 2. 打ち切り位置で丸める。打ち切り位置が minUnit なら、小数部 digits 桁の位置で丸める。丸めは符号付きの値に対して roundingMode で行う。
 3. 丸めた後の値に対して手順 1 の単位の選択をやり直し、文字列にする。繰り上がりで最大の単位が 1 つ上がっても、丸めた後の値はその単位ちょうど (60m → 1h、24h → 1d) になるので、選び直しでさらに丸めが起きることはない。
 
 - maxUnits の範囲内にある 0 の単位も出力する (`2h0m5s` を `maxUnits: 2` で出力すると `2h0m`)。
 - digits の小数部は、打ち切り位置が minUnit の場合だけ付ける。
-- 丸めた値が 0 なら `0` + minUnit (既定の設定で `0s`)。符号は付けない。
-- 負の値は先頭に `-` を付ける。これは表示用の形で、期間として解釈し直すとエラーになる (解釈し直せる形が必要な場合は §5.4 の形を使う)。
+- 丸めた値が 0 でも同じ手順で出力する (既定の設定で `0m0s`)。符号は付けない。
+- 負の値は先頭に `-` を付ける。`padFirstUnit` で埋める場合も、`-` は埋めた部分の外側の先頭に付ける (`-03m12s`、`- 3m12s`)。これは表示用の形で、期間として解釈し直すとエラーになる (解釈し直せる形が必要な場合は §5.4 の形を使う)。
+- 例: `{maxUnits: 2, padUnits: true, padFirstUnit: ' '}` で 13h5m、1h5m、43m12s、3m12s、53s、2s を出力すると、`13h05m`、` 1h05m`、`43m12s`、` 3m12s`、` 0m53s`、` 0m02s` (幅がそろう)。
 - 例: `59m59.9s` を既定の設定と `roundingMode: 'expand'` で出力すると `1h0m`。`{maxUnits: 1, maxUnit: 'ms', minUnit: 'ms'}` で 12345678ms を出力すると `12345678ms`。`{maxUnits: 1, maxUnit: 'd', minUnit: 'd', digits: 4}` で 365.2422 日分の ms を出力すると `365.2422d`。
 
 ### 5.3 区間
