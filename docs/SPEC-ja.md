@@ -205,7 +205,7 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 
 コンテキストに定義域があれば、区間の解決結果は「§4.3 で解決した区間」と「定義域」の共通部分になる。
 
-- 定義域は下端と上端をそれぞれ端点 (endpoint) の式で指定でき (どちらも省略できる)、`<下端>..<上端>` の区間として §4.3 の規則で解決する。基準はそのコンテキストの now とオフセット。下端 ≥ 上端になる定義域はエラー (コンテキストの作成時に検出する)。
+- 定義域は下端と上端をそれぞれ端点 (endpoint) の式で指定でき (どちらも省略できる)、`<下端>..<上端>` の区間として §4.3 の規則で解決する。基準はそのコンテキストの now とオフセット。下端 ≥ 上端になる定義域はエラーにせず、空の定義域として受け入れる (区間の規則 6 と同じ)。空の定義域のもとでは、区間の解決結果は常に空区間になる。
 - 指定された区間の省略された端点は、定義域の境界になる。`..` は定義域そのもの。定義域がなければ全区間。
 - 指定された区間の明示された端点が定義域の外にはみ出していれば、定義域の境界まで切り詰める。
 - 共通部分がない場合 (逆転した区間を含む) は空区間。
@@ -490,7 +490,7 @@ class TimespecError extends Error {
       | 'out_of_range'        // 値の範囲を超える
       | 'range_without_anchor'  // Duration..Duration
       | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
-      | 'invalid_context'     // コンテキストの文字列の誤り、下端 ≥ 上端の定義域
+      | 'invalid_context'     // コンテキストの文字列やオフセットの誤り
   input: string | number
   index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
 }
@@ -523,7 +523,7 @@ p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEnds
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
-- `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない。ショートハンドの Safe 版に渡した `init` の誤り (不正なオフセット、下端 ≥ 上端の定義域、NaN の now など) も Result の失敗として返す (kind は `invalid_context`。now の数値の誤りは `invalid_number`)。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
+- `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない。ショートハンドの Safe 版に渡した `init` の誤り (不正なオフセット、定義域の式の誤り、NaN の now など) も Result の失敗として返す (kind は `invalid_context`。now の数値の誤りは `invalid_number`)。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
 - パース関数の名前の構成要素は「対象の種類 (例: TimeRange) → 戻り値の型 (例: Temporal) → エラーの通知方法 (Safe)」の順に並べる (例: §7 の `parseTimeRangeTemporalSafe`)。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
 - `parseTimestamp` と `parseDuration` (各 Safe 版、後述のショートハンド、§7 の Temporal 版を含む) は number も受け付け、そのまま ms 単位の値として扱う。検査するのは、有限の整数であること (NaN・Infinity・小数はエラー。1 ミリ秒未満を暗黙に切り捨てない) と値の範囲 (§4.1 / §4.2) だけ。それ以外のパース関数は、文字列だけを受け付ける (`parse` は number だと日時か期間か決まらない)。
