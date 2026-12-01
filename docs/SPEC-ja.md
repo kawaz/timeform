@@ -486,7 +486,15 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,min=,max=now
 
 文法と意味 (第 1 部) は文字列の表記と解釈だけを定める。number などの文字列以外の入力をどう受け付けるかは、各言語の API が決める。
 
-## 6. `@kawaz/timespec` (コア)
+パッケージは、値をどの型で持つかの版ごとにサブパッケージに分ける。
+
+- `@kawaz/timespec/ms`: 値を number の ms で持つ版 (§6)
+- `@kawaz/timespec/temporal`: 値を Temporal の型で持つ版 (§7)
+- `@kawaz/timespec` (パッケージの直下): `@kawaz/timespec/ms` を re-export する
+
+各版は同じ関数名を持ち、型だけが違う。import 元を変えるだけで版を切り替えられる。TimespecError、文法、コンテキストの文字列は版をまたいで共有する。TimespecError は 1 つのクラスなので、どの版のエラーも `instanceof` で判定できる。
+
+## 6. `@kawaz/timespec/ms`
 
 Temporal に依存しない。実装の精度は ms で、値はすべて number (ミリ秒単位の整数)。日時と期間の演算には専用の関数を用意せず、number の `+` / `-` をそのまま使う。
 
@@ -494,17 +502,18 @@ Temporal に依存しない。実装の精度は ms で、値はすべて number
 - 期間の範囲は、絶対値が 2⁵³ − 1 ms まで。
 - どちらも範囲外はエラー (`out_of_range`)。
 - 期間の単位 `us`・`ns` で書いた値は、§4.1 の規則で ms に丸める。
+- コンテキストの `tz` キー (§5.5) は扱わない。書くとエラー。
 
 ```ts
 type EpochMs = number      // 日時
 type DurationMs = number   // 期間
-type Offset = string       // "Z"、"±HH:MM"、"±HHMM" のどれか。コンテキストを作るときに検査する
+type Offset = string       // "Z"、"z"、"±HH:MM"、"±HHMM" のどれか。コンテキストを作るときに検査する
 
 type ParserContextInit = {
-  now?: EpochMs
-  offset?: Offset
-  min?: string   // 定義域の下端の式 (§4.4)
-  max?: string   // 定義域の上端の式
+  now?: EpochMs | undefined
+  offset?: Offset | undefined
+  min?: string | undefined   // 定義域の下端の式 (§4.4)
+  max?: string | undefined   // 定義域の上端の式
 }
 
 // 半開区間 [since, until)。null はその側が無制限
@@ -514,14 +523,14 @@ type TimeRange = { since: EpochMs | null; until: EpochMs | null }
 type TimeSpec = { timerange: TimeRange } | { timestamp: EpochMs } | { duration: DurationMs }
 
 class TimespecError extends Error {
-  kind: 'syntax'              // 文法に合わない
-      | 'invalid_datetime'    // 範囲外の月・日 (0)・オフセット
-      | 'out_of_range'        // 値の範囲を超える
-      | 'range_without_anchor'  // Duration..Duration
-      | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
-      | 'invalid_context'     // コンテキストの文字列やオフセットの誤り
-  input: string | number
-  index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
+  kind: 'syntax'              // §4.6 の分類
+      | 'invalid_datetime'
+      | 'out_of_range'
+      | 'range_without_anchor'
+      | 'invalid_context'
+      | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない (第 2 部だけの分類)
+  input: string | number      // 失敗した文字列そのもの (invalid_number では渡した number)
+  index: number               // input の中の位置 (UTF-16 の code unit で 0 始まり)
 }
 
 type Result<T> =
@@ -529,7 +538,12 @@ type Result<T> =
   | { ok: false; value: undefined; error: TimespecError }
 ```
 
-エラーの message には、原因と対処法を書く。例: `parseDuration('-1h')` の場合は「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。`parseDuration('1M')` や `parse(['1d/D'])` の場合は「暦の単位 (Y / M / D)・切り捨て・T は、向きの決まった日時の式でだけ使える。日時なら -1M / +1M のように符号を付け、区間の端点なら 1M.. のように書く。期間なら 30d のように長さが一定の単位で書く」。`parseTimestamp('today')` の場合は「today は使えない。今日の 00:00 は now/D と書く」。`parseTimestamp('now+09:00')` の場合は「now は瞬間なので、オフセットを付けても値は変わらない。結果をそのオフセットで表示したい場合は、出力のオフセットを指定する。暦の演算 (+1M、/D など) をそのオフセットで行いたい場合は、その演算の直後に書く (例: now+1M+09:00)」。
+- `ParserContextInit` の各キーは `undefined` も受け付ける (`exactOptionalPropertyTypes` が有効でも、`p.offset` などの値をそのまま渡せるように)。
+- `ParserContextInit` の文字列の値 (`offset`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` はローカル時刻、`min: ""` はその側が無制限)。`tz` を扱う版の `tz` も同じ。
+- TimespecError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` では失敗した側の端点、`parse` では失敗した要素の文字列で、配列の何番目かは持たない。
+- Duration..Duration (`range_without_anchor`) の場合、`parseTimeRange` では `input` は区間の文字列で `index` は `..` の位置、`parseTimeRangeFromEnds` では `input` は右の端点の文字列で `index` は 0。
+
+エラーの message には、原因と対処法を書く。例: `parseDuration('-1h')` の場合は「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。`parseDuration('1M')` や `parse(['1d/D'])` の場合は「暦の単位 (Y / M / D)・切り捨て・T は、向きの決まった日時の式でだけ使える。日時なら -1M / +1M のように符号を付け、区間の端点なら 1M.. のように書く。期間なら 30d のように長さが一定の単位で書く」。`parseTimestamp('today')` の場合は「today は使えない。今日の 00:00 は now/D と書く」。`parseTimestamp('now+09:00')` の場合は「now は瞬間なので、オフセットを付けても値は変わらない。結果をそのオフセットで表示したい場合は、出力のオフセットを指定する。暦の演算 (+1M、/D など) をそのオフセットで行いたい場合は、その演算の直後に書く (例: now+1M+09:00)」。`parseTimestamp('now/W')` の場合は「週の始まりは地域でも言語・規格でも日曜と月曜に割れているため /W は無い。月曜始まりなら /mon、日曜始まりなら /sun と書く」。
 
 ### 6.1 パース
 
@@ -546,17 +560,17 @@ p.domain: TimeRange                 // 解決した定義域 (定義域が無け
 p.min: string | undefined           // 書かれたままの定義域の式 (§5.5 の書き出しで使う)
 p.max: string | undefined
 
-p.parseTimestamp(s: string | EpochMs): EpochMs     / p.parseTimestampSafe(s: string | EpochMs): Result<EpochMs>
-p.parseDuration(s: string | DurationMs): DurationMs / p.parseDurationSafe(s: string | DurationMs): Result<DurationMs>
-p.parseTimeRange(s): TimeRange                   / p.parseTimeRangeSafe(s): Result<TimeRange>
+p.parseTimestamp(s: string): EpochMs             / p.parseTimestampSafe(s: string): Result<EpochMs>
+p.parseDuration(s: string): DurationMs           / p.parseDurationSafe(s: string): Result<DurationMs>
+p.parseTimeRange(s: string): TimeRange           / p.parseTimeRangeSafe(s: string): Result<TimeRange>
 p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEndsSafe(since?, until?): Result<TimeRange>
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
 - `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない。ショートハンドの Safe 版に渡した `init` の誤り (不正なオフセット、定義域の式の誤り、NaN の now など) も Result の失敗として返す (kind は `invalid_context`。now の数値の誤りは `invalid_number`)。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
-- パース関数の名前の構成要素は「対象の種類 (例: TimeRange) → 戻り値の型 (例: Temporal) → エラーの通知方法 (Safe)」の順に並べる (例: §7 の `parseTimeRangeTemporalSafe`)。
+- パース関数の名前は、対象の種類 (例: TimeRange) の後にエラーの通知方法 (Safe) を付ける (例: `parseTimeRangeSafe`)。
+- パース関数は文字列だけを受け付ける。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
-- `parseTimestamp` と `parseDuration` (各 Safe 版、後述のショートハンド、§7 の Temporal 版を含む) は number も受け付け、そのまま ms 単位の値として扱う。検査するのは、有限の整数であること (NaN・Infinity・小数はエラー。1 ミリ秒未満を暗黙に切り捨てない) と値の範囲 (§4.1 / §4.2) だけ。それ以外のパース関数は、文字列だけを受け付ける (`parse` は number だと日時か期間か決まらない)。
 - 単位のない数字だけの文字列は、期間としてはエラー (§3。8・10・12・14 桁は日時として解釈される)。単位のない数字を期間として受け付けたいアプリケーションは、単位を決めて補ってから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
 - `parse` の種類の判定: `..` を含めば区間。それ以外は §3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
 
@@ -576,6 +590,18 @@ parseDuration(s) / parseDurationSafe(s)          // 期間は now にもオフ�
 ### 6.2 出力と正規化
 
 ```ts
+type Unit = 'w' | 'd' | 'h' | 'm' | 's' | 'ms' | 'us' | 'ns'
+type FormatDurationOptions = {   // 各オプションの意味は §5.2
+  maxUnits?: number      // 既定 2
+  maxUnit?: Unit         // 既定 'd'
+  minUnit?: Unit         // 既定 's'
+  digits?: number        // 既定 0
+  padUnits?: boolean     // 既定 false
+  padFirstUnit?: '0' | ' '  // 既定は埋めない
+  padDigits?: boolean    // 既定 false (末尾の 0 を削る)
+  roundingMode?: 'trunc' | 'expand' | 'halfExpand' | 'ceil' | 'floor' | 'halfEven'   // 既定 'trunc'
+}
+
 formatTimestamp(ts: EpochMs, offset?: Offset): string
 formatDuration(d: DurationMs, opts?: FormatDurationOptions): string
 formatTimeRange(r: TimeRange, offset?: Offset): string
@@ -587,9 +613,10 @@ normalizeTimeRange(s: string, init?): string     / normalizeTimeRangeSafe(s: str
 ```
 
 - `offset` を省略すると、その日時のローカルのオフセットで出力する (§5.1)。
-- format 系の関数に不正なオプション (`maxUnit` が `minUnit` より小さい単位、`maxUnits` が 1 未満、`digits` が 0 未満や整数でない、不正な `offset` など) を渡した場合は RangeError を throw する。TimespecError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を投げるのと同じ)。
+- normalize 系の関数は、日時を `init.offset` で出力する。`init.offset` が無ければ、その日時のローカルのオフセットで出力する (§5.1)。
+- format 系の関数に不正なオプション (`maxUnit` と `minUnit` を両方指定して `maxUnit` が `minUnit` より小さい単位、`minUnit` が実装の精度 (ms) より細かい `us`・`ns`、`maxUnits` が 1 未満、`digits` が 0 未満・整数でない・§5.2 の上限 (この版では minUnit が ms なら 0、s: 3、m: 5、h: 7、d: 8、w: 9) を超える、不正な `offset` など) を渡した場合は RangeError を throw する。TimespecError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を投げるのと同じ)。
 - format 系の関数に不正な値 (NaN・Infinity・整数でない値、§4.2 の範囲を超える EpochMs、§4.1 の範囲を超える DurationMs) を渡した場合も、オプションの誤りと同じく RangeError を throw する。
-- `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0ms-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
+- `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0s-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 
 ### 6.3 コンテキストの文字列
 
@@ -607,32 +634,6 @@ readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undef
 
 ## 7. `@kawaz/timespec/temporal`
 
-コア (`@kawaz/timespec`) のエクスポートをすべて re-export したうえで、Temporal の型を入出力に使う関数と型を追加する。import 元を `@kawaz/timespec` から `@kawaz/timespec/temporal` に変えるだけで、同じ呼び出し方のまま使える。コアだけを使う場合、このモジュールは読み込まれない。Temporal はグローバルの `Temporal` を使う。
+値を Temporal の型で持つ版。実装の精度は ns で、コンテキストの `tz` キー (§5.5) で IANA のタイムゾーンを扱う。`@kawaz/timespec/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimespecError、文法、コンテキストの文字列は `@kawaz/timespec/ms` と共有する。
 
-```ts
-// ParserContextInit の now に Temporal.Instant も渡せる。ほかのキー (offset / min / max) はコアと同じ (CoreParserContextInit はコアの ParserContextInit)
-type ParserContextInit = Omit<CoreParserContextInit, 'now'> & { now?: EpochMs | Temporal.Instant }
-
-type TimeRangeTemporal = { since: Temporal.Instant | null; until: Temporal.Instant | null }
-type TimeSpecTemporal = { timerange: TimeRangeTemporal } | { timestamp: Temporal.Instant } | { duration: Temporal.Duration }
-
-// newParserContext が返すコンテキストに加わるメソッド (各 Safe 版も加わる)
-p.parseTimestampTemporal(s: string | EpochMs): Temporal.Instant
-p.parseDurationTemporal(s: string | DurationMs): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
-p.parseTimeRangeTemporal(s): TimeRangeTemporal
-p.parseTimeRangeFromEndsTemporal(since?, until?): TimeRangeTemporal
-p.parseTemporal(strs: string[]): TimeSpecTemporal[]
-
-// ショートハンド (§6.1 と同じく、呼ぶたびにコンテキストを作る。各 Safe 版も持つ)
-parseTimestampTemporal(s, init?) / parseDurationTemporal(s) / parseTimeRangeTemporal(s, init?) / parseTimeRangeFromEndsTemporal(since?, until?, init?) / parseTemporal(strs, init?)
-
-// コアと同名で、受け付ける型を広げたもの
-formatTimestamp(ts: EpochMs | Temporal.Instant, offset?): string
-formatDuration(d: DurationMs | Temporal.Duration, opts?): string
-formatTimeRange(r: TimeRange | TimeRangeTemporal, offset?): string
-formatTimeSpec(spec: TimeSpec | TimeSpecTemporal, offset?): string
-```
-
-- ここで広げた `ParserContextInit` (now に Temporal.Instant も渡せる) は、`@kawaz/timespec/temporal` から使う、`init` を受け取るすべての関数に適用される (`newParserContext[Safe]`、`p.withNow[Safe]` の now、ショートハンド、normalize 系、`parseContextString` の `base`、`readContextEnv[Safe]` の `base`)。
-- `Temporal.Instant` を受け取る場合 (`now` や format の引数)、1ms 未満は §4.2 の小数秒と同じく切り捨てる (Temporal の `epochMilliseconds` と同じ)。同じ瞬間を文字列 (`…:00.0005Z`) で渡しても Instant で渡しても、同じ値になる。切り捨てた値が §4.2 の範囲外なら、同じ値を EpochMs で渡した場合と同じくエラーにする。
-- `Temporal.Duration` を受け取る場合、years / months が 0 でなければエラーにし、weeks は 7 × 24h、days は 24h として扱う (この仕様の `w` = 7d、`d` = 24h と同じ)。1ms 未満 (microseconds / nanoseconds) は `halfExpand` (§5.2) でミリ秒単位に丸める。years / months が 0 でない `Temporal.Duration` を format 系の関数に渡した場合は、§6.2 の不正な値と同じく RangeError を throw する。
+`tz` とオフセットの関係、ns での値の範囲、型と関数の一覧はまだ決めていない。
