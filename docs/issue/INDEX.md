@@ -2,5 +2,6 @@
 
 | date | category | status | issue | title | blocked_by |
 |---|---|---|---|---|---|
+| 2026-12-02 | task | idea | [test-fixtures-single-source](./2026-12-02-test-fixtures-single-source.md) | テストケースを 1 つの正本から各言語の fixture と表にする |  |
 | 2026-12-02 | task | open | [apply-spec-review](./2026-12-02-apply-spec-review.md) | 仕様レビュー 2 件の指摘を SPEC に反映する |  |
 | 2026-12-02 | task | open | [precision-and-temporal-role](./2026-12-02-precision-and-temporal-role.md) | 多言語展開を前提にした精度の書き方と、Temporal 版の役割 |  |
