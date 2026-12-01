@@ -40,6 +40,7 @@ kawaz の案 (2026-12-02): 版ごとにサブパッケージ (`/ms`、`/temporal
 - LN-Q7 (2026-12-02): パースでは `µs` (U+00B5) と `μs` (U+03BC) を `us` と同じに受け付ける。出力と正規化は常に `us`
 - LN-Q5 (2026-12-02): 第 1 部で言語中立のエラーの分類 `syntax`、`invalid_datetime`、`out_of_range`、`range_without_anchor`、`invalid_context` を定義し、各言語は自分の形 (TS なら kind) で表す。`invalid_number` は第 2 部だけに置く
 - LN-Q6 (2026-12-02): Temporal 版は ns + tz の実装にする。版ごとのサブパッケージ (`/ms`、`/temporal`、将来の `/timespec`) で関数名を揃え、直下は `/ms` を re-export する。`parseTimestampTemporal` のような接尾辞はやめる。Temporal 版の細部 (tz とオフセットの関係、ns での範囲、戻り値の型の細部) は別に詰める
+- LN-Q8 (2026-12-02): 実装の精度は 1ms かそれより細かいこと (刻みの形は問わない)。ms の値を含む例とテストケースを全実装で共有するため
 - LN-Q3 (2026-12-02): 期間の正規化で 0 は `0s`、負の値は `0s-1h30m` の形にする (精度に依存しない)
 - LN-Q4 (2026-12-02): padUnits / padFirstUnit で us と ns は ms と同じく 3 桁で埋める。minUnit に実装の精度より細かい単位を渡したら RangeError
 
