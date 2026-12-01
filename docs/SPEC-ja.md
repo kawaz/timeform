@@ -513,6 +513,7 @@ newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 p.now: EpochMs
 p.offset: Offset | undefined
 p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直す
+p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・整数でない・範囲外の場合、withNow は TimespecError (kind は invalid_number) を throw し、Safe 版は失敗を返す
 p.domain: TimeRange                 // 解決した定義域 (定義域が無ければ since / until とも null)
 p.min: string | undefined           // 書かれたままの定義域の式 (§5.5 の書き出しで使う)
 p.max: string | undefined
@@ -558,6 +559,7 @@ normalizeTimeRange(s: string, init?): string     / normalizeTimeRangeSafe(s: str
 ```
 
 - `offset` を省略すると、その日時のローカルのオフセットで出力する (§5.1)。
+- format 系の関数に不正な値 (NaN・Infinity・整数でない・日時の範囲 (§4.2) を超える EpochMs や DurationMs) を渡した場合も、オプションの誤りと同じく RangeError を throw する。
 - format 系の関数に不正なオプション (`maxUnit` が `minUnit` より小さい単位、`maxUnits` が 1 未満、`digits` が 0 未満や整数でない、不正な `offset` など) を渡した場合は RangeError を throw する。TimespecError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を投げるのと同じ)。
 - `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0ms-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 
