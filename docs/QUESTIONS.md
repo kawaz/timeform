@@ -37,20 +37,6 @@
 
 a なら、他のツールの出力 (Go の `Duration.String()` は `µs` を出す) をそのまま貼れる。両方を受け付けるので、字の取り違えも起きない。非 ASCII の字が入るのは期間の単位のここだけになる (UTF-16 で 1 code unit なので、§2 の文字数の数え方と index は変わらない)。
 
-### 👺LN-Q3: 期間の正規化で 0 と負の値に使う単位
-
-[SPEC-ja.md §5.4](SPEC-ja.md)。今は `0ms` と `0ms-1h30m`。ms は TS 実装の精度に由来する。
-
-- [ ] a (推奨): `0s` と `0s-1h30m` にする (精度に依存しない。Go の `Duration.String()` も 0 を `0s` と出す)
-- [ ] b: `0ms` のまま (どの実装でも解釈できる)
-
-### 👺LN-Q4: us / ns を出力する時の桁数と、精度より細かい minUnit
-
-[SPEC-ja.md §5.2](SPEC-ja.md)。LN-Q2 で a を選んだ場合に要る。
-
-- [ ] a (推奨): padUnits / padFirstUnit で us と ns は ms と同じく 3 桁で埋める。minUnit に実装の精度より細かい単位 (ms の実装での `'us'` など) を渡したら RangeError
-- [ ] b: その他
-
 ### 👺LN-Q5: エラーの分類を第 1 部で定義するか
 
 今は TS の `TimespecError` の kind の名前 (`out_of_range` など) を第 1 部でも使っている。テストケースの fixture で期待するエラーを書くにも、言語中立の分類が要る。
