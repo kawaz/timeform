@@ -21,6 +21,8 @@ origin: "自リポ TODO"
 
 これらを「実装の精度」を変数にして書き、TS のコアでは ms と第 2 部で決める形に直すかを議論する。
 
+将来は、言語中立の仕様のリポと、各言語に合わせた実装のリポ (`-{lang}`) に分けるのが本来の形 (kawaz、2026-12-02)。今の名前は POSIX の `struct timespec` と被るので、名前が決まるまでリポは分けない。分ける時にファイルを移すだけで済むよう、第 1 部には特定の実装の精度や型を書かない。
+
 ## Temporal 版 (§7) の役割
 
 今の §7 は、コアの ms の結果を Temporal の型に包み直すだけで、`Temporal.Instant.fromEpochMilliseconds(p.parseTimestamp(s))` と 1 行で代わりが書ける。Temporal があって初めてできることは次のとおり。
