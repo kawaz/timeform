@@ -90,7 +90,7 @@ implied_rel = point_term point_op*               // 符号なしで始まり、�
 - 数字で始まる入力は、次の順に判定する。
   - 先頭が `\d+-\d+-\d+` か `\d{8}T` なら datetime
   - 先頭が `\d+:\d+` なら time_of_day (時と分は必須。`01:` のように分を欠いた形はエラー)
-  - 先頭から続く数字の並び (小数部を含む) の直後が期間の単位なら amount、暦の単位なら区間の端点の implied_rel (区間の外ではエラー)
+  - 先頭から続く数字の並び (小数部を含む) の直後が単位 (期間の単位か暦の単位) なら、式の残りも見て決める。区間の端点では、端点の式のどこかに暦の単位・切り捨て (`/`)・時刻の設定 (`T`) があれば implied_rel、無ければ amount。区間の外では amount (暦の単位・切り捨て・`T` を含めばエラー)。`1m/M..` は `/` を含むので implied_rel
   - 先頭から続く数字の並びが 8・10・12・14 桁で、直後が単位 (期間の単位か暦の単位) でなければ、区切りなしの datetime (`yyyymmdd`、`yyyymmddhh`、`yyyymmddhhmm`、`yyyymmddhhmmss`。小数秒は 14 桁の後にだけ付けられる)
   - それ以外はエラー
 - 区切り (`-`、`:`、`T`) のある形では、年・月・日・時・分・秒の各欄は 1 桁以上で、桁数の上限はない (`2026-1-5`、`9:5`、`2026-01-01T00:90`)。各欄の値を機械的に連結して文字列を組み立てるときに、ゼロ埋めをしなくて済むようにするため。区切りのない形は、桁数で欄を決めるので 2 桁固定。コロンのない時刻も区切りのない形として扱う (`2026-01-05T0905` は 09:05、`2026-01-05T09` は 09:00、`2026-01-05T9` はエラー)。
@@ -197,7 +197,7 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 4. Relative は、起点にその式の演算を左から順に適用する (書いた符号のとおりに足し引きする)。ComputedDuration と Duration は、値の大きさ (絶対値) を、左の端点なら起点から引き、右の端点なら起点に足す。値の正負は向きを決めない。
 5. 起点が time_of_day の端点 (`13:00+1D` のように後ろに演算が続くものを含む) は、起点の時刻に次の規則で日付を補ってから、後ろの演算を適用する。
    - 基準にする端点: もう一方の端点が time_of_day 以外の Absolute なら、もう一方。それ以外 (もう一方の端点が time_of_day・Relative・ComputedDuration・Duration のいずれか、または省略) の場合は基準の端点を持たず、now の日付を使う。両方が time_of_day の場合は、どちらも now の日付で解決する (どちらか一方を基準日に選ぶ理由がないため)。
-   - 基準の端点を解決した値の日付を D、基準の端点に含まれる 24 時以上の表記 (datetime の時刻欄、または `T` に続く時刻) で繰り上げた日数を n、time_of_day の時刻を r (24 時以上も可) とする。r − 24h × n が 0 以上なら D の 00:00 + (r − 24h × n)、負なら D の 00:00 + (r mod 24h) とする。n = 0 なら D の 00:00 + r となり、§4.2 の規則と同じく 24 時以上は翌日以降に繰り上げる。
+   - 基準の端点を解決した値の日付を D、基準の端点に書かれた時刻 (datetime の時刻欄、または `T` に続く時刻) が 24 時間以上になって繰り上げた日数を n (時・分・秒を合わせた長さで数える。`T25:00` も `T23:90` も n = 1)、time_of_day の時刻を r (24 時以上も可) とする。r − 24h × n が 0 以上なら D の 00:00 + (r − 24h × n)、負なら D の 00:00 + (r mod 24h) とする。n = 0 なら D の 00:00 + r となり、§4.2 の規則と同じく 24 時以上は翌日以降に繰り上げる。
    - 日付 D は、time_of_day にオフセットが書かれていればそのオフセット、なければコンテキストのオフセットを基準に決める。
 6. 解決した結果 since ≥ until になる区間はエラーにせず、空区間として受け入れる。
 
@@ -451,6 +451,7 @@ now=2026-11-30T22:27:32.128Z,offset=+09:00,min=,max=now
 | `min` / `max` | 定義域の下端と上端の式。内部で `<min>..<max>` に連結して区間として解決する (§4.4)。値を空にした `min=` / `max=` は「その側は無制限」を明示する | その側は無制限 |
 
 - 未定義のキーと、同じキーの重複はエラーにする (書き間違いを無視すると、意図した再現と異なる結果になるため)。
+- どのキーも、値を空にする (`now=`、`offset=`、`min=`、`max=`) と「省略した場合」の意味を明示したことになり、`base` の値を上書きする (`now=` は実際の現在時刻、`offset=` はローカル時刻、`min=` / `max=` はその側が無制限)。
 - 読む時の評価順: (1) `offset` を確定する (文字列の `offset`、無ければ `base` の offset、それも無ければローカル時刻)。(2) そのオフセットと実際の現在時刻で `now` の式を解決する。(3) 確定した now とオフセットで `min..max` を解決する。`now=now/D,offset=+09:00` は、+09:00 での今日の 00:00 になる。
 - 書き出すときは、4 つのキーをすべて出力する。無制限の側は `min=` / `max=` のように値を空にして書く。キーを省くと、受け取った側のアプリケーションの既定値 (§6.3 の `base`) や別の経路で与えた値が残り、同じ結果にならないため。
 - now はオフセット付きの日時 (§5.1) として出力する。`offset` キーは、実行時に省略されていてローカル時刻で解釈した場合は、now の時点のローカルのオフセットに固定して出力する (now と `offset` を同じオフセットで書くので、受け取った側でも now の暦は同じになる)。定義域の式は書かれたまま出力する (now が固定されるので同じ値に解決される)。
@@ -505,7 +506,8 @@ type Result<T> =
 
 ```ts
 // 作成時に now を確定する (省略時は作成時の現在時刻)。オフセットは省略されたまま持つ
-const p = newParserContext(init?: ParserContextInit)
+newParserContext(init?: ParserContextInit): ParserContext
+// 以下は ParserContext のメンバー (p は newParserContext の戻り値)
 p.now: EpochMs
 p.offset: Offset | undefined
 p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直す
@@ -546,7 +548,7 @@ parseDuration(s) / parseDurationSafe(s)          // 期間は now にもオフ�
 formatTimestamp(ts: EpochMs, offset?: Offset): string
 formatDuration(d: DurationMs, opts?: FormatDurationOptions): string
 formatTimeRange(r: TimeRange, offset?: Offset): string
-formatTimeSpec(spec: TimeSpec, opts?: { offset?: Offset; duration?: FormatDurationOptions }): string
+formatTimeSpec(spec: TimeSpec, offset?: Offset): string
 
 normalizeTimestamp(s, init?): string
 normalizeDuration(s): string
@@ -554,7 +556,7 @@ normalizeTimeRange(s, init?): string
 ```
 
 - `offset` を省略すると、その日時のローカルのオフセットで出力する (§5.1)。
-- `formatTimeSpec` は、渡された値が負の期間であれば §5.4 の形 (`0ms-1h30m`) で出力する。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。
+- `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0ms-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 
 ### 6.3 コンテキストの文字列
 
@@ -573,7 +575,6 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 コア (`@kawaz/timespec`) のエクスポートをすべて re-export したうえで、Temporal の型を入出力に使う関数と型を追加する。import 元を `@kawaz/timespec` から `@kawaz/timespec/temporal` に変えるだけで、同じ呼び出し方のまま使える。コアだけを使う場合、このモジュールは読み込まれない。Temporal はグローバルの `Temporal` を使う。
 
 ```ts
-// ParserContextInit.now に Temporal.Instant も渡せる
 // ParserContextInit の now に Temporal.Instant も渡せる。ほかのキー (offset / min / max) はコアと同じ (CoreParserContextInit はコアの ParserContextInit)
 type ParserContextInit = Omit<CoreParserContextInit, 'now'> & { now?: EpochMs | Temporal.Instant }
 
@@ -589,7 +590,7 @@ p.parseTimeRangeFromEndsTemporal(since?, until?): TimeRangeTemporal
 formatTimestamp(ts: EpochMs | Temporal.Instant, offset?): string
 formatDuration(d: DurationMs | Temporal.Duration, opts?): string
 formatTimeRange(r: TimeRange | TimeRangeTemporal, offset?): string
-formatTimeSpec(spec, opts?): string
+formatTimeSpec(spec, offset?): string
 ```
 
 - `Temporal.Duration` を受け取る場合、years / months が 0 でなければエラーにし、weeks は 7 × 24h、days は 24h として扱う (この仕様の `w` = 7d、`d` = 24h と同じ)。1ms 未満 (microseconds / nanoseconds) は `halfExpand` (§5.2) でミリ秒単位に丸める。
