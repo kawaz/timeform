@@ -87,7 +87,7 @@ endpoint    = point | amount
 
 - 数字で始まる入力は、次の順に判定する。
   - 先頭が `\d{4}-\d{2}-\d{2}` か `\d{8}T` なら datetime
-  - 先頭が `\d{2}:` なら time_of_day
+  - 先頭が `\d{2}:\d{2}` なら time_of_day (時と分は必須。`01:` のように分を欠いた形はエラー)
   - 続く数字の並び (小数部を含む) の直後が単位なら amount
   - 続く数字の並びが 8・10・12・14 桁で、直後が単位でなければ、区切りなしの datetime (`yyyymmdd`、`yyyymmddhh`、`yyyymmddhhmm`、`yyyymmddhhmmss`。小数秒は 14 桁の後にだけ付けられる)
   - それ以外はエラー
