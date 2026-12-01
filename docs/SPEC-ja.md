@@ -69,7 +69,7 @@ weekday     = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat"
 anchor      = "now" | datetime | time_of_day | epoch
 epoch       = "@" term                          // epoch + term。単位は必須
 datetime    = date ("T" (clock | clock_basic))? utc_offset?
-            | date_basic ("T"? clock_basic)? utc_offset?    // 区切りなしの形。T は省略できる (下の注を参照)
+            | date_basic ("T" clock | "T"? clock_basic)? utc_offset?   // 区切りなしの日付。コロン付きの時刻は T が必須
 time_of_day = hh ":" mi (":" ss ("." frac)?)? utc_offset?    // 時刻のみ。時と分は必須
 clock       = hh ":" mi (":" ss ("." frac)?)?               // コロンのある時刻。区切りがあるので桁数は問わない
 clock_basic = \d{2} (\d{2} (\d{2} ("." frac)?)?)?            // 区切りなしの形は 2 桁固定
@@ -90,8 +90,8 @@ implied_rel = point_term point_op*               // 符号なしで始まり、�
 - 数字で始まる入力は、次の順に判定する。
   - 先頭が `\d+-\d+-\d+` か `\d{8}T` なら datetime
   - 先頭が `\d+:\d+` なら time_of_day (時と分は必須。`01:` のように分を欠いた形はエラー)
-  - 先頭から続く数字の並び (小数部を含む) の直後が単位なら amount
-  - 先頭から続く数字の並びが 8・10・12・14 桁で、直後が単位でなければ、区切りなしの datetime (`yyyymmdd`、`yyyymmddhh`、`yyyymmddhhmm`、`yyyymmddhhmmss`。小数秒は 14 桁の後にだけ付けられる)
+  - 先頭から続く数字の並び (小数部を含む) の直後が期間の単位なら amount、暦の単位なら区間の端点の implied_rel (区間の外ではエラー)
+  - 先頭から続く数字の並びが 8・10・12・14 桁で、直後が単位 (期間の単位か暦の単位) でなければ、区切りなしの datetime (`yyyymmdd`、`yyyymmddhh`、`yyyymmddhhmm`、`yyyymmddhhmmss`。小数秒は 14 桁の後にだけ付けられる)
   - それ以外はエラー
 - 区切り (`-`、`:`、`T`) のある形では、年・月・日・時・分・秒の各欄は 1 桁以上で、桁数の上限はない (`2026-1-5`、`9:5`、`2026-01-01T00:90`)。各欄の値を機械的に連結して文字列を組み立てるときに、ゼロ埋めをしなくて済むようにするため。区切りのない形は、桁数で欄を決めるので 2 桁固定。コロンのない時刻も区切りのない形として扱う (`2026-01-05T0905` は 09:05、`2026-01-05T09` は 09:00、`2026-01-05T9` はエラー)。
 - オフセットはコロン付き (`+09:00`) とコロンなし (`+0900`) のどちらでも書ける。日時の区切りの有無とは組み合わせを問わない (`20261201T093345.222+0900`、`2026-12-01T09:33:45+0900`)。時だけの `+09` は書けない。
@@ -242,6 +242,7 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 | `@1700000000s` | 1700000000000 |
 | `2026-01-01T10` | 2026-01-01T10:00:00Z |
 | `20260101` | 2026-01-01T00:00:00Z |
+| `20260101T09:30` | 2026-01-01T09:30:00Z (区切りなしの日付にコロン付きの時刻。T は必須) |
 | `2026-1-5` | 2026-01-05T00:00:00Z (区切りがあれば 1 桁でよい) |
 | `2026-01-111` | 2026-04-21T00:00:00Z (日を繰り上げる) |
 | `2026-01-01T00:90` | 2026-01-01T01:30:00Z |
@@ -445,11 +446,12 @@ now=2026-11-30T22:27:32.128Z,offset=+09:00,min=,max=now
 
 | key | value | 省略した場合 |
 |---|---|---|
-| `now` | 日時の式 (§3 の point)。相対表記も指定でき、その場合は実際の現在時刻を基準に解決する (`now=-1d` は「1 日前に実行したことにする」) | 実際の現在時刻 |
+| `now` | 日時の式 (§3 の point)。相対表記も指定でき、その場合は実際の現在時刻を基準に解決する (`now=-1d` は「1 日前に実行したことにする」)。式の中の暦の演算は、先に確定したオフセット (下の評価順) で行う | 実際の現在時刻 |
 | `offset` | `Z`、`±HH:MM`、`±HHMM` のどれか | ローカル時刻として解釈する |
 | `min` / `max` | 定義域の下端と上端の式。内部で `<min>..<max>` に連結して区間として解決する (§4.4)。値を空にした `min=` / `max=` は「その側は無制限」を明示する | その側は無制限 |
 
 - 未定義のキーと、同じキーの重複はエラーにする (書き間違いを無視すると、意図した再現と異なる結果になるため)。
+- 読む時の評価順: (1) `offset` を確定する (文字列の `offset`、無ければ `base` の offset、それも無ければローカル時刻)。(2) そのオフセットと実際の現在時刻で `now` の式を解決する。(3) 確定した now とオフセットで `min..max` を解決する。`now=now/D,offset=+09:00` は、+09:00 での今日の 00:00 になる。
 - 書き出すときは、4 つのキーをすべて出力する。無制限の側は `min=` / `max=` のように値を空にして書く。キーを省くと、受け取った側のアプリケーションの既定値 (§6.3 の `base`) や別の経路で与えた値が残り、同じ結果にならないため。
 - now はオフセット付きの日時 (§5.1) として出力する。`offset` キーは、実行時に省略されていてローカル時刻で解釈した場合は、now の時点のローカルのオフセットに固定して出力する (now と `offset` を同じオフセットで書くので、受け取った側でも now の暦は同じになる)。定義域の式は書かれたまま出力する (now が固定されるので同じ値に解決される)。
 - ローカル時刻で解釈していた入力を固定のオフセットで再現すると、夏時間の切り替わりをまたぐ日時では 1 時間ずれることがある。これはタイムゾーン名を扱わないこの仕様の制限である。
@@ -497,7 +499,7 @@ type Result<T> =
   | { ok: false; value: undefined; error: TimespecError }
 ```
 
-エラーの message には、原因と対処法を書く。例: `parseDuration('-1h')` の場合は「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。`parseDuration('1M')` の場合は「暦の単位 (Y / M / D) は日付の加減算にだけ使える。期間なら 30d のように長さが一定の単位で書く」。`parseTimestamp('today')` の場合は「today は使えない。今日の 00:00 は now/D と書く」。`parseTimestamp('now+09:00')` の場合は「now は瞬間なので、オフセットを付けても値は変わらない。結果をそのオフセットで表示したい場合は、出力のオフセットを指定する。暦の演算 (+1M、/D など) をそのオフセットで行いたい場合は、その演算の直後に書く (例: now+1M+09:00)」。
+エラーの message には、原因と対処法を書く。例: `parseDuration('-1h')` の場合は「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。`parseDuration('1M')` や `parse(['1d/D'])` の場合は「暦の単位 (Y / M / D)・切り捨て・T は、向きの決まった日時の式でだけ使える。日時なら -1M / +1M のように符号を付け、区間の端点なら 1M.. のように書く。期間なら 30d のように長さが一定の単位で書く」。`parseTimestamp('today')` の場合は「today は使えない。今日の 00:00 は now/D と書く」。`parseTimestamp('now+09:00')` の場合は「now は瞬間なので、オフセットを付けても値は変わらない。結果をそのオフセットで表示したい場合は、出力のオフセットを指定する。暦の演算 (+1M、/D など) をそのオフセットで行いたい場合は、その演算の直後に書く (例: now+1M+09:00)」。
 
 ### 6.1 パース
 
@@ -506,8 +508,10 @@ type Result<T> =
 const p = newParserContext(init?: ParserContextInit)
 p.now: EpochMs
 p.offset: Offset | undefined
-p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)
+p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直す
 p.domain: TimeRange                 // 解決した定義域 (定義域が無ければ since / until とも null)
+p.min: string | undefined           // 書かれたままの定義域の式 (§5.5 の書き出しで使う)
+p.max: string | undefined
 
 p.parseTimestamp(s: string | EpochMs): EpochMs     / p.parseTimestampSafe(s: string | EpochMs): Result<EpochMs>
 p.parseDuration(s: string | DurationMs): DurationMs / p.parseDurationSafe(s: string | DurationMs): Result<DurationMs>
@@ -570,7 +574,8 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 
 ```ts
 // ParserContextInit.now に Temporal.Instant も渡せる
-type ParserContextInit = { offset?: Offset; now?: EpochMs | Temporal.Instant }
+// ParserContextInit の now に Temporal.Instant も渡せる。ほかのキー (offset / min / max) はコアと同じ (CoreParserContextInit はコアの ParserContextInit)
+type ParserContextInit = Omit<CoreParserContextInit, 'now'> & { now?: EpochMs | Temporal.Instant }
 
 type TimeRangeTemporal = { since: Temporal.Instant | null; until: Temporal.Instant | null }
 
