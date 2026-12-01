@@ -25,6 +25,14 @@ origin: "自リポ TODO"
 
 各言語の実装は、その言語で一番使い勝手の良い形をメインに据え、似た使い勝手で別の形 (その言語の標準の日時の型を使う版、`{sec, nsec}` を持つ timespec 版など) も用意する (kawaz、2026-12-02)。JS なら、メインが number の ms、Temporal 版、`{sec, nsec}` の timespec 版。
 
+## パッケージの構成の案 (議論中)
+
+kawaz の案 (2026-12-02): 版ごとにサブパッケージ (`/ms`、`/temporal`、`/timespec`) を作り、パッケージの直下 (`@kawaz/timespec`) は `/ms` を re-export するだけにする。
+
+- 各版は同じ関数名で、型だけが違う (`parseTimestamp` が `/ms` では number、`/temporal` では Instant、`/timespec` では `{sec, nsec}` を返す)。import 元を変えるだけで版を切り替えられる。今の §7 の `parseTimestampTemporal` のような接尾辞は要らなくなる
+- 版をまたいで共有するもの (TimespecError、文法、コンテキストの文字列) は内部の共通モジュールに置き、各版から re-export する。TimespecError を 1 つのクラスにしておけば、どの版のエラーも `instanceof` で判定できる
+- 直下が re-export する版は、後から変えると破壊的変更になる
+
 ## 第 1 部の書き直しの範囲 (見積もり)
 
 機械的に直せるもの:
