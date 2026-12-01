@@ -507,6 +507,7 @@ type Result<T> =
 ```ts
 // 作成時に now を確定する (省略時は作成時の現在時刻)。オフセットは省略されたまま持つ
 newParserContext(init?: ParserContextInit): ParserContext
+newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 // 以下は ParserContext のメンバー (p は newParserContext の戻り値)
 p.now: EpochMs
 p.offset: Offset | undefined
@@ -522,7 +523,7 @@ p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEnds
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
-- `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返す。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
+- `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない。ショートハンドの Safe 版に渡した `init` の誤り (不正なオフセット、下端 ≥ 上端の定義域、NaN の now など) も Result の失敗として返す (kind は `invalid_context`。now の数値の誤りは `invalid_number`)。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
 - パース関数の名前の構成要素は「対象の種類 (例: TimeRange) → 戻り値の型 (例: Temporal) → エラーの通知方法 (Safe)」の順に並べる (例: §7 の `parseTimeRangeTemporalSafe`)。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
 - `parseTimestamp` と `parseDuration` (各 Safe 版、後述のショートハンド、§7 の Temporal 版を含む) は number も受け付け、そのまま ms 単位の値として扱う。検査するのは、有限の整数であること (NaN・Infinity・小数はエラー。1 ミリ秒未満を暗黙に切り捨てない) と値の範囲 (§4.1 / §4.2) だけ。それ以外のパース関数は、文字列だけを受け付ける (`parse` は number だと日時か期間か決まらない)。
@@ -556,6 +557,7 @@ normalizeTimeRange(s, init?): string
 ```
 
 - `offset` を省略すると、その日時のローカルのオフセットで出力する (§5.1)。
+- format 系の関数に不正なオプション (`maxUnit` が `minUnit` より小さい単位、`maxUnits` が 1 未満、`digits` が 0 未満や整数でない、不正な `offset` など) を渡した場合は RangeError を throw する。TimespecError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を投げるのと同じ)。
 - `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0ms-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 
 ### 6.3 コンテキストの文字列
@@ -579,18 +581,24 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 type ParserContextInit = Omit<CoreParserContextInit, 'now'> & { now?: EpochMs | Temporal.Instant }
 
 type TimeRangeTemporal = { since: Temporal.Instant | null; until: Temporal.Instant | null }
+type TimeSpecTemporal = { timerange: TimeRangeTemporal } | { timestamp: Temporal.Instant } | { duration: Temporal.Duration }
 
 // newParserContext が返すコンテキストに加わるメソッド (各 Safe 版も加わる)
 p.parseTimestampTemporal(s: string | EpochMs): Temporal.Instant
 p.parseDurationTemporal(s: string | DurationMs): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
 p.parseTimeRangeTemporal(s): TimeRangeTemporal
 p.parseTimeRangeFromEndsTemporal(since?, until?): TimeRangeTemporal
+p.parseTemporal(strs: string[]): TimeSpecTemporal[]
+
+// ショートハンド (§6.1 と同じく、呼ぶたびにコンテキストを作る。各 Safe 版も持つ)
+parseTimestampTemporal(s, init?) / parseDurationTemporal(s) / parseTimeRangeTemporal(s, init?) / parseTimeRangeFromEndsTemporal(since?, until?, init?) / parseTemporal(strs, init?)
 
 // コアと同名で、受け付ける型を広げたもの
 formatTimestamp(ts: EpochMs | Temporal.Instant, offset?): string
 formatDuration(d: DurationMs | Temporal.Duration, opts?): string
 formatTimeRange(r: TimeRange | TimeRangeTemporal, offset?): string
-formatTimeSpec(spec, offset?): string
+formatTimeSpec(spec: TimeSpec | TimeSpecTemporal, offset?): string
 ```
 
+- `Temporal.Instant` を受け取る場合 (`now` や format の引数)、1ms 未満は §4.2 の小数秒と同じ規則で丸める。epoch からのナノ秒を 1ms で割った余り (0 以上) を `halfExpand` で丸め、0.5ms 以上なら次のミリ秒に繰り上げる。同じ瞬間を文字列 (`…:00.0005Z`) で渡しても Instant で渡しても、同じ値になる。
 - `Temporal.Duration` を受け取る場合、years / months が 0 でなければエラーにし、weeks は 7 × 24h、days は 24h として扱う (この仕様の `w` = 7d、`d` = 24h と同じ)。1ms 未満 (microseconds / nanoseconds) は `halfExpand` (§5.2) でミリ秒単位に丸める。
