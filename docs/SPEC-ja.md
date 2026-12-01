@@ -183,7 +183,7 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 
 - 定義域は下端と上端をそれぞれ式で持ち (どちらも省略できる)、`<下端>..<上端>` の区間として §4.3 の規則で解決する。基準はそのコンテキストの now とオフセット。下端 ≥ 上端になる定義域はエラー (コンテキストの作成時に検出する)。
 - 指定された区間の省略された端点は、定義域の境界になる。`..` は定義域そのもの。定義域が無ければ全区間。
-- 指定された区間の明示された端点が定義域の外にはみ出していれば、定義域の境界まで切り詰める (切り詰めるかどうかは未決。[TS-Q13](QUESTIONS.md))。
+- 指定された区間の明示された端点が定義域の外にはみ出していれば、定義域の境界まで切り詰める。
 - 共通部分が無い場合 (逆転した区間を含む) は空区間。
 - 定義域は区間の解釈にだけ使う。単体の日時と期間には影響しない。
 
@@ -379,17 +379,15 @@ type FormatDurationOptions = {
 
 ### 5.3 区間
 
-入力時の端点の種別 (日時・期間・省略) を保った区間を、その形のまま出力する: `日時..日時` / `日時..期間` / `期間..日時` / `日時..` / `..日時` / `..`。日時は §5.1、期間は §5.2 の規則で出力する。TypeScript の API では §6 の `TimeRangeRaw` がこの形にあたる。
-
-期間の端点を持つ区間で期間が負の場合はエラーにする。書き出した文字列を解釈し直すと別の区間になるため。例: 期間が −1h・until が X の区間 (本来は [X + 1h, X)) を `-1h..X` と書き出すと、解釈し直す時に `-1h` が Relative として扱われ、[X − 1h, X) になってしまう。
+解決した区間を `since..until` の形で出力する。端点は §5.1 の日時で、無制限の端点は書かない (`日時..日時` / `日時..` / `..日時` / `..`)。
 
 ### 5.4 正規化 (文字列 → 文字列)
 
-正規化した文字列を解釈し直すと、元の文字列と同じ値になる (精度を落とさない)。
+正規化は、同じ値を表す複数の書き方を、簡潔で一意な 1 つの形にそろえること。正規化した文字列を解釈し直すと、元の文字列と同じ値になる (精度を落とさない)。表示のための整形 (§5.2 の formatDuration) とは別の規則で出力する。
 
 - 日時: §5.1 の形。相対表記は now を基準に絶対時刻へ解決する。
-- 期間: §5.2 の規則を `maxUnits` 無制限、`maxUnit: 'd'`、`minUnit: 'ms'` で適用して出力した文字列。値が負なら先頭に `0ms-` を付けて `0ms-1h30m0s0ms` の形にする (`-1h30m0s0ms` は期間として解釈できないため)。
-- 区間: 端点の日時と期間を上の規則で出力したもの。
+- 期間: 値を d・h・m・s・ms に分解し、0 でない単位だけを大きい順に並べる (`90m` → `1h30m`、`3600000ms` → `1h`、`1d0h5m` → `1d5m`)。値が 0 なら `0ms`。値が負なら先頭に `0ms-` を付ける (`0ms-1h30m`。`-1h30m` は期間として解釈できないため)。
+- 区間: §5.3 の形 (端点を上の日時の規則で出力したもの)。
 
 ### 5.5 コンテキストの文字列 (再現のための書き出しと読み込み)
 
@@ -405,7 +403,6 @@ now=2026-11-30T22:27:32.128Z,max=now,offset=+09:00
 | `offset` | `Z`、`±HH:MM`、`±HHMM` のどれか | ローカル時刻として解釈する |
 | `min` / `max` | 定義域の下端と上端の式。内部で `<min>..<max>` に繋げて区間として解決する (§4.4) | その側は無制限 |
 
-- キー名 `min` / `max` は暫定 ([TS-Q12](QUESTIONS.md))。
 - 未定義のキーと、同じキーの重複はエラーにする (書き間違いを無視すると、意図した再現と異なる結果になるため)。
 - 書き出す時は、now をオフセット付きの日時 (§5.1) として出力する。オフセットは、実行時に省略されていてローカル時刻で解釈した場合でも、実際に使ったオフセットに固定して出力する。定義域の式は書かれたまま出力する (now が固定されるので同じ値に解決される)。
 - ローカル時刻で解釈していた入力を固定のオフセットで再現すると、夏時間をまたぐ日付では 1 時間ずれることがある。これはタイムゾーン名を扱わないこの仕様の制限である。
@@ -428,17 +425,14 @@ type Offset = string       // "Z"、"±HH:MM"、"±HHMM" のどれか。コン�
 type ParserContextInit = {
   now?: EpochMs
   offset?: Offset
-  min?: string   // 定義域の下端の式 (§4.4、名前は仮)
+  min?: string   // 定義域の下端の式 (§4.4)
   max?: string   // 定義域の上端の式
 }
 
+// 半開区間 [since, until)。null はその側が無制限
 type TimeRange = { since: EpochMs | null; until: EpochMs | null }
-// 書かれた形を保った区間。Duration の端点がもう一方の端点を起点にした場合だけ、期間のまま持つ
-type TimeRangeRaw = TimeRange
-                  | { since: EpochMs; duration: DurationMs }   // 日時..期間
-                  | { duration: DurationMs; until: EpochMs }   // 期間..日時
 
-type TimeSpec = { timerange: TimeRangeRaw } | { timestamp: EpochMs } | { duration: DurationMs }
+type TimeSpec = { timerange: TimeRange } | { timestamp: EpochMs } | { duration: DurationMs }
 
 class TimespecError extends Error {
   kind: 'syntax'              // 文法に合わない
@@ -446,7 +440,6 @@ class TimespecError extends Error {
       | 'out_of_range'        // 値の範囲を超える
       | 'range_without_anchor'  // Duration..Duration
       | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
-      | 'negative_duration'   // 区間の期間の端点が負 (§5.3)
       | 'invalid_context'     // コンテキストの文字列の誤り、下端 ≥ 上端の定義域
   input: string | number
   index: number               // 入力の中の位置 (UTF-16 の code unit で 0 始まり)
@@ -472,26 +465,25 @@ p.domain: TimeRange                 // 解決した定義域 (定義域が無け
 p.parseTimestamp(s: string | EpochMs): EpochMs     / p.parseTimestampSafe(s: string | EpochMs): Result<EpochMs>
 p.parseDuration(s: string | DurationMs): DurationMs / p.parseDurationSafe(s: string | DurationMs): Result<DurationMs>
 p.parseTimeRange(s): TimeRange                   / p.parseTimeRangeSafe(s): Result<TimeRange>
-p.parseTimeRangeRaw(s): TimeRangeRaw             / p.parseTimeRangeRawSafe(s): Result<TimeRangeRaw>
 p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEndsSafe(since?, until?): Result<TimeRange>
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
 - `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返す。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
-- パースの関数名の構成要素は「対象の種類 (例: TimeRange) → 表現の形・戻り値の型 (例: Raw、Temporal) → エラーの通知方法 (Safe)」の順に並べる (例: §7 の `parseTimeRangeRawTemporalSafe`)。
+- パースの関数名の構成要素は「対象の種類 (例: TimeRange) → 戻り値の型 (例: Temporal) → エラーの通知方法 (Safe)」の順に並べる (例: §7 の `parseTimeRangeTemporalSafe`)。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
 - `parseTimestamp` と `parseDuration` (各 Safe 版、後述のショートハンド、§7 の Temporal 版を含む) は number も受け付け、ms としてそのまま値にする。検査するのは、有限の整数であること (NaN・Infinity・小数はエラー。ms 未満を暗黙に切り捨てない) と値の範囲 (§4.1 / §4.2) だけ。それ以外のパースの関数は、文字列だけを受け付ける (`parse` は number だと日時か期間か決まらない)。
 - 単位のない数字だけの文字列は、期間としてはエラー (§3。8・10・12・14 桁は日時として解釈される)。単位のない数字を期間として受け付けたいアプリケーションは、単位を決めて補ってから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
 - `parse` の種類の判定: `..` を含めば区間、± / `now` / `@` / 日付 (datetime。8・10・12・14 桁の数字だけの並びを含む) / 時刻 (time_of_day) で始まれば日時、それ以外は期間。渡した文字列はすべて同じ now で解決する。
 
 - `parseTimeRangeFromEnds` に空文字列を渡すとエラー。端点を省略する場合は `undefined` を渡す。
-- 定義域 (§4.4) は `parseTimeRange` / `parseTimeRangeFromEnds` / `parse` が区間として解釈した要素に適用する。`parseTimeRangeRaw` は書かれた形を保つため、定義域を適用しない。
+- 定義域 (§4.4) は `parseTimeRange` / `parseTimeRangeFromEnds` / `parse` が区間として解釈した要素に適用する。
 
 ショートハンド (コンテキストを作らずに呼ぶ):
 
 ```ts
 parseTimestamp(s, init?) / parseTimestampSafe(s, init?)
-parseTimeRange(s, init?) / parseTimeRangeRaw(s, init?) / parseTimeRangeFromEnds(since?, until?, init?) / parse(strs, init?) と各 Safe
+parseTimeRange(s, init?) / parseTimeRangeFromEnds(since?, until?, init?) / parse(strs, init?) と各 Safe
 parseDuration(s) / parseDurationSafe(s)          // 期間は now にもオフセットにも依存しない
 ```
 
@@ -502,7 +494,7 @@ parseDuration(s) / parseDurationSafe(s)          // 期間は now にもオフ�
 ```ts
 formatTimestamp(ts: EpochMs, offset?: Offset): string
 formatDuration(d: DurationMs, opts?: FormatDurationOptions): string
-formatTimeRange(r: TimeRangeRaw, offset?: Offset, opts?: FormatDurationOptions): string
+formatTimeRange(r: TimeRange, offset?: Offset): string
 formatTimeSpec(spec: TimeSpec, opts?: { offset?: Offset; duration?: FormatDurationOptions }): string
 
 normalizeTimestamp(s, init?): string
@@ -511,7 +503,7 @@ normalizeTimeRange(s, init?): string
 ```
 
 - `offset` を省略すると、その日時のローカルのオフセットで出力する (§5.1)。
-- `formatTimeSpec` は、期間が負なら §5.4 の形 (`0ms-1h30m0s0ms`) で出力する。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。
+- `formatTimeSpec` は、期間が負なら §5.4 の形 (`0ms-1h30m`) で出力する。その出力を `parse` で再びパースすると、同じ種類・同じ値になる。
 
 ### 6.3 コンテキストの文字列
 
@@ -521,9 +513,9 @@ formatContextString(p: ParserContext): string
 readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined>): ParserContextInit
 ```
 
-- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。上書きの仕方は未決 ([TS-Q15](QUESTIONS.md))。
+- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。
 - `formatContextString` は §5.5 の規則で書き出す。
-- `readContextEnv` は環境変数 `TIMESPEC_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める ([TS-Q14](QUESTIONS.md))。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうためである。
+- `readContextEnv` は環境変数 `TIMESPEC_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうためである。
 
 ## 7. `@kawaz/timespec/temporal`
 
@@ -534,21 +526,17 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 type ParserContextInit = { offset?: Offset; now?: EpochMs | Temporal.Instant }
 
 type TimeRangeTemporal = { since: Temporal.Instant | null; until: Temporal.Instant | null }
-type TimeRangeRawTemporal = TimeRangeTemporal
-                          | { since: Temporal.Instant; duration: Temporal.Duration }
-                          | { duration: Temporal.Duration; until: Temporal.Instant }
 
 // newParserContext が返すコンテキストに加わるメソッド (各 Safe 版も加わる)
 p.parseTimestampTemporal(s: string | EpochMs): Temporal.Instant
 p.parseDurationTemporal(s: string | DurationMs): Temporal.Duration    // hours 以下の単位に正規化した値 (d = 24h 固定を守るため)
 p.parseTimeRangeTemporal(s): TimeRangeTemporal
-p.parseTimeRangeRawTemporal(s): TimeRangeRawTemporal
 p.parseTimeRangeFromEndsTemporal(since?, until?): TimeRangeTemporal
 
 // コアと同名で、受け付ける型を広げたもの
 formatTimestamp(ts: EpochMs | Temporal.Instant, offset?): string
 formatDuration(d: DurationMs | Temporal.Duration, opts?): string
-formatTimeRange(r: TimeRangeRaw | TimeRangeRawTemporal, offset?, opts?): string
+formatTimeRange(r: TimeRange | TimeRangeTemporal, offset?): string
 formatTimeSpec(spec, opts?): string
 ```
 
