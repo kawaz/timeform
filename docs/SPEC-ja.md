@@ -163,7 +163,7 @@ implied_rel = point_term point_op*               // 符号なしで始まり、�
 - 時・分・秒は 0 以上。範囲を超えた分は上の欄に繰り上げる (`2026-01-01T26:00` = `2026-01-02T02:00`、`2026-01-01T00:90` = `2026-01-01T01:30`、`26:00` = 明日の 02:00)。秒の 60 も次の分に繰り上げる (`23:59:60` = 翌日の 00:00:00。うるう秒は扱わない)。
 - 小数秒は、書かれた値 (0 以上) を `halfExpand` (§5.2) でミリ秒単位に丸める (`.0005` → `.001`、`59.9995` → 次の秒の `.000`)。epoch より前の負の日時でも、丸めは日時全体の値ではなく、書かれた小数秒に対して行う (日時全体で丸めると、負の値では 0 から遠い方向が過去側になり、書かれた小数秒を丸める方向 (未来側) と逆になるため)。
 - utc_offset の時は 00–23、分は 00–59。`-00:00` と `-0000` は `Z` と同じ。
-- 日時の値の範囲は ±8.64e15 ms (1970-01-01 から前後 1 億日)。超えたらエラー。
+- 日時の値の範囲は `0000-01-01T00:00:00.000Z` から `9999-12-31T23:59:59.999Z` まで。範囲外はエラー (`out_of_range`)。§5.1 の RFC 3339 の出力 (年は 4 桁) で表せ、出力を解釈し直すと同じ値になる範囲にそろえるため。
 
 ローカル時刻としての解釈 (コンテキストのオフセットが省略された場合):
 
@@ -197,7 +197,8 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 4. Relative は、起点にその式の演算を左から順に適用する (書いた符号のとおりに足し引きする)。ComputedDuration と Duration は、値の大きさ (絶対値) を、左の端点なら起点から引き、右の端点なら起点に足す。値の正負は向きを決めない。
 5. 起点が time_of_day の端点 (`13:00+1D` のように後ろに演算が続くものを含む) は、起点の時刻に次の規則で日付を補ってから、後ろの演算を適用する。
    - 基準にする端点: もう一方の端点が time_of_day 以外の Absolute なら、もう一方。それ以外 (もう一方の端点が time_of_day・Relative・ComputedDuration・Duration のいずれか、または省略) の場合は基準の端点を持たず、now の日付を使う。両方が time_of_day の場合は、どちらも now の日付で解決する (どちらか一方を基準日に選ぶ理由がないため)。
-   - 基準の端点を解決した値の日付を D、基準の端点に書かれた時刻 (datetime の時刻欄、または `T` に続く時刻) が 24 時間以上になって繰り上げた日数を n (時・分・秒を合わせた長さで数える。`T25:00` も `T23:90` も n = 1)、time_of_day の時刻を r (24 時以上も可) とする。r − 24h × n が 0 以上なら D の 00:00 + (r − 24h × n)、負なら D の 00:00 + (r mod 24h) とする。n = 0 なら D の 00:00 + r となり、§4.2 の規則と同じく 24 時以上は翌日以降に繰り上げる。
+   - 基準の端点を解決した値の日付を D、time_of_day の時刻を r (24 時以上も可) とする。n は、基準の端点で最後に書かれた時刻 (起点の datetime の時刻欄、または最後の `T` に続く時刻。小数秒の丸めによる繰り上げも含む) が 24 時間以上になって繰り上げた日数とする (時・分・秒を合わせた長さで数える。`T25:00` も `T23:90` も n = 1)。その時刻より後に日以上の単位の切り捨て (`/D`、`/M`、`/Y`、曜日名) があれば n = 0 とする (`2026-01-01T25:00/D..25:00` は n = 0。`2026-01-01T25:00T10:00..25:00` は最後の時刻 `T10:00` で繰り上げが無いので n = 0)。
+   - 起点の値は、日付 D に時刻 r − 24h × n (負なら r mod 24h) を設定した日時とする (n = 0 なら時刻 r を設定する)。24 時以上は §4.2 の規則で翌日以降に繰り上げ、ローカル時刻で解釈する場合は §4.2 のローカル時刻の規則に従う。D の 00:00 に経過時間を足すのではなく時刻の設定とするのは、夏時間が終わる日 (25 時間の日) でも時計どおりの時刻になるようにするため。
    - 日付 D は、time_of_day にオフセットが書かれていればそのオフセット、なければコンテキストのオフセットを基準に決める。
 6. 解決した結果 since ≥ until になる区間はエラーにせず、空区間として受け入れる。
 
@@ -207,8 +208,8 @@ ComputedDuration と Duration は、符号で始まらない (相手の端点か
 
 - 定義域は下端と上端をそれぞれ端点 (endpoint) の式で指定でき (どちらも省略できる)、`<下端>..<上端>` の区間として §4.3 の規則で解決する。基準はそのコンテキストの now とオフセット。下端 ≥ 上端になる定義域はエラーにせず、空の定義域として受け入れる (区間の規則 6 と同じ)。空の定義域のもとでは、区間の解決結果は常に空区間になる。
 - 指定された区間の省略された端点は、定義域の境界になる。`..` は定義域そのもの。定義域がなければ全区間。
-- 指定された区間の明示された端点が定義域の外にはみ出していれば、定義域の境界まで切り詰める。
-- 共通部分がない場合 (逆転した区間を含む) は空区間。
+- 共通部分は、since = max(区間の since, 定義域の since)、until = min(区間の until, 定義域の until) で計算する。null (無制限) は計算上、since の側は −∞、until の側は +∞ として扱う。
+- 区間と定義域のどちらか (または両方) が空でも、この計算で since ≥ until の空区間になる。共通部分がない場合も同じ。区間の端点を 1 つずつ定義域の中へ切り詰める (clamp する) 計算ではない (定義域が `..now` の時の `+1d..` は [now + 1d, now) で空区間になり、[now, now) にはならない)。
 - 定義域は区間の解釈にだけ使う。単体の日時と期間には影響しない。
 
 ### 4.5 解決例
@@ -413,12 +414,12 @@ type FormatDurationOptions = {
 
 出力の手順:
 
-1. 丸める前の値を各単位に分解し、値が 0 でない最大の単位 (maxUnit 以下) から小さい方へ、最大 maxUnits 個の単位を選ぶ (minUnit より小さい単位は使わない)。minUnit に達しても maxUnits 個に満たない場合は、選んだ単位より大きい単位を (maxUnit を超えない範囲で) 値 0 の単位として補い、maxUnits 個にそろえる。0 でない単位が minUnit 以上にない場合 (既定の設定で 500ms や 0) は、minUnit から上へ maxUnits 個を選ぶ。選んだ最後の (最も小さい) 単位が打ち切り位置になる。
+1. 丸める前の値を maxUnit 以下の各単位に分解し (maxUnit が `'h'` なら 1 日分は 24h として分解する)、値が 0 でない最大の単位 (maxUnit 以下) から小さい方へ、最大 maxUnits 個の単位を選ぶ (minUnit より小さい単位は使わない)。minUnit に達しても maxUnits 個に満たない場合は、選んだ単位より大きい単位を (maxUnit を超えない範囲で) 値 0 の単位として補い、maxUnits 個にそろえる。0 でない単位が minUnit 以上にない場合 (既定の設定で 500ms や 0) は、minUnit から上へ maxUnits 個を選ぶ。選んだ最後の (最も小さい) 単位が打ち切り位置になる。
 2. 打ち切り位置で丸める。打ち切り位置が minUnit なら、小数部 digits 桁の位置で丸める。丸めは符号付きの値に対して roundingMode で行う。
 3. 丸めた後の値に対して手順 1 の単位の選択をやり直し、文字列にする。繰り上がりで最大の単位が 1 つ上がっても、丸めた後の値はその単位ちょうど (60m → 1h、24h → 1d) になるので、選び直しでさらに丸めが起きることはない。
 
 - maxUnits の範囲内にある 0 の単位も出力する (`2h0m5s` を `maxUnits: 2` で出力すると `2h0m`)。
-- digits の小数部は、打ち切り位置が minUnit の場合だけ付ける。
+- digits の小数部は、打ち切り位置が minUnit の場合だけ付ける。digits > 0 で padDigits が false (既定) の場合、丸めた後の小数部が 0 になったら小数点 `.` も出力しない (`1.s` ではなく `1s`)。
 - 丸めた値が 0 でも同じ手順で出力する (既定の設定で `0m0s`)。符号は付けない。
 - 負の値は先頭に `-` を付ける。`padFirstUnit` で埋める場合も、`-` は埋めた部分の外側の先頭に付ける (`-03m12s`、`- 3m12s`)。これは表示用の形で、期間として解釈し直すとエラーになる (解釈し直せる形が必要な場合は §5.4 の形を使う)。
 - 例: `{maxUnits: 2, padUnits: true, padFirstUnit: ' '}` で 13h5m、1h5m、43m12s、3m12s、53s、2s を出力すると、`13h05m`、` 1h05m`、`43m12s`、` 3m12s`、` 0m53s`、` 0m02s` (幅がそろう)。
@@ -441,7 +442,7 @@ type FormatDurationOptions = {
 コンテキストは `key=value` を `,` で区切った文字列で書ける。§3 の文法には `,` も `=` も現れないため、区切りが曖昧にならない。引用符も不要。
 
 ```
-now=2026-11-30T22:27:32.128Z,offset=+09:00,min=,max=now
+now=2026-12-01T07:27:32.128+09:00,offset=+09:00,min=,max=now
 ```
 
 | key | value | 省略した場合 |
@@ -455,7 +456,7 @@ now=2026-11-30T22:27:32.128Z,offset=+09:00,min=,max=now
 - 空の文字列はキーが 1 つも無いものとして扱い、`base` をそのまま返す (シェルで `TIMESPEC_CONTEXT= cmd` と打ち消した場合など)。
 - 読む時の評価順: (1) `offset` を確定する (文字列の `offset`、無ければ `base` の offset、それも無ければローカル時刻)。(2) 文字列に `now` があれば、そのオフセットと実際の現在時刻で `now` の式を解決する。無ければ `base` の now を使い、それも無ければ実際の現在時刻を使う。(3) 確定した now とオフセットで `min..max` を解決する。`now=now/D,offset=+09:00` は、+09:00 での今日の 00:00 になる。
 - 書き出すときは、4 つのキーをすべて出力する。無制限の側は `min=` / `max=` のように値を空にして書く。キーを省くと、受け取った側のアプリケーションの既定値 (§6.3 の `base`) や別の経路で与えた値が残り、同じ結果にならないため。
-- now はオフセット付きの日時 (§5.1) として出力する。`offset` キーは、実行時に省略されていてローカル時刻で解釈した場合は、now の時点のローカルのオフセットに固定して出力する (now と `offset` を同じオフセットで書くので、受け取った側でも now の暦は同じになる)。定義域の式は書かれたまま出力する (now が固定されるので同じ値に解決される)。
+- now はオフセット付きの日時 (§5.1) として出力し、オフセットは常に `offset` キーと同じものにする (`p.offset` が指定されている場合も含む)。手で書く場合は、now と `offset` のオフセットが違ってもよい。`offset` キーは、実行時に省略されていてローカル時刻で解釈した場合は、now の時点のローカルのオフセットに固定して出力する (now と `offset` を同じオフセットで書くので、受け取った側でも now の暦は同じになる)。定義域の式は書かれたまま出力する (now が固定されるので同じ値に解決される)。
 - ローカル時刻で解釈していた入力を固定のオフセットで再現すると、夏時間の切り替わりをまたぐ日時では 1 時間ずれることがある。これはタイムゾーン名を扱わないこの仕様の制限である。
 
 同じ解釈結果を再現してコマンドを再実行したい場合は、元の引数をそのままにし、書き出したコンテキストを添えればよい (`TIMESPEC_CONTEXT=<書き出した文字列> <元のコマンド>` や、アプリケーションのオプション `--time-context <書き出した文字列>`)。引数の式を日時に展開せず元のまま使うため、暦の単位や切り捨てを含む式もそのまま再現できる。環境変数の名前は `TIMESPEC_CONTEXT` とする。
@@ -481,13 +482,14 @@ type ParserContextInit = {
 }
 
 // 半開区間 [since, until)。null はその側が無制限
+// since と until がどちらも null でなく since ≥ until の場合は空区間を表す。端点の値は正規化せずそのまま持つ
 type TimeRange = { since: EpochMs | null; until: EpochMs | null }
 
 type TimeSpec = { timerange: TimeRange } | { timestamp: EpochMs } | { duration: DurationMs }
 
 class TimespecError extends Error {
   kind: 'syntax'              // 文法に合わない
-      | 'invalid_datetime'    // 範囲外の月・日・分・秒・オフセット
+      | 'invalid_datetime'    // 範囲外の月・日 (0)・オフセット
       | 'out_of_range'        // 値の範囲を超える
       | 'range_without_anchor'  // Duration..Duration
       | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない
@@ -569,11 +571,13 @@ normalizeTimeRange(s: string, init?): string     / normalizeTimeRangeSafe(s: str
 parseContextString(s: string, base?: ParserContextInit): ParserContextInit   / parseContextStringSafe(…): Result<ParserContextInit>
 formatContextString(p: ParserContext): string
 readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined>): ParserContextInit
+readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undefined>): Result<ParserContextInit>
 ```
 
 - `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。
 - `formatContextString` は §5.5 の規則で書き出す。
 - `readContextEnv` は環境変数 `TIMESPEC_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうためである。
+- `readContextEnv[Safe]` で `env` を省略し、実行環境に `process.env` が無い場合 (ブラウザなど) は、`TIMESPEC_CONTEXT` が未設定として扱い、`base` をそのまま返す。
 
 ## 7. `@kawaz/timespec/temporal`
 
@@ -603,5 +607,6 @@ formatTimeRange(r: TimeRange | TimeRangeTemporal, offset?): string
 formatTimeSpec(spec: TimeSpec | TimeSpecTemporal, offset?): string
 ```
 
-- `Temporal.Instant` を受け取る場合 (`now` や format の引数)、1ms 未満は §4.2 の小数秒と同じ規則で丸める。epoch からのナノ秒を 1ms で割った余り (0 以上) を `halfExpand` で丸め、0.5ms 以上なら次のミリ秒に繰り上げる。同じ瞬間を文字列 (`…:00.0005Z`) で渡しても Instant で渡しても、同じ値になる。
-- `Temporal.Duration` を受け取る場合、years / months が 0 でなければエラーにし、weeks は 7 × 24h、days は 24h として扱う (この仕様の `w` = 7d、`d` = 24h と同じ)。1ms 未満 (microseconds / nanoseconds) は `halfExpand` (§5.2) でミリ秒単位に丸める。
+- ここで広げた `ParserContextInit` (now に Temporal.Instant も渡せる) は、`@kawaz/timespec/temporal` から使う、`init` を受け取るすべての関数に適用される (`newParserContext[Safe]`、`p.withNow[Safe]` の now、ショートハンド、normalize 系、`parseContextString` の `base`、`readContextEnv[Safe]` の `base`)。
+- `Temporal.Instant` を受け取る場合 (`now` や format の引数)、1ms 未満は §4.2 の小数秒と同じ規則で丸める。epoch からのナノ秒を 1ms で割った余り (0 以上) を `halfExpand` で丸め、0.5ms 以上なら次のミリ秒に繰り上げる。同じ瞬間を文字列 (`…:00.0005Z`) で渡しても Instant で渡しても、同じ値になる。丸めた値が §4.2 の範囲外なら、同じ値を EpochMs で渡した場合と同じくエラーにする。
+- `Temporal.Duration` を受け取る場合、years / months が 0 でなければエラーにし、weeks は 7 × 24h、days は 24h として扱う (この仕様の `w` = 7d、`d` = 24h と同じ)。1ms 未満 (microseconds / nanoseconds) は `halfExpand` (§5.2) でミリ秒単位に丸める。years / months が 0 でない `Temporal.Duration` を format 系の関数に渡した場合は、§6.2 の不正な値と同じく RangeError を throw する。
