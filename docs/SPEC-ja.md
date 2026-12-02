@@ -546,7 +546,7 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now
 - `@kawaz/timespec/temporal`: 値を Temporal の型で持つ版 (§7)
 - `@kawaz/timespec` (パッケージの直下): `@kawaz/timespec/ms` を re-export する
 
-各版は同じ関数名を持ち、型だけが違う。import 元を変えるだけで版を切り替えられる。使わない版のサブパッケージは読み込まれない。TimespecError、文法、コンテキストの文字列は版をまたいで共有する。TimespecError は 1 つのクラスなので、どの版のエラーも `instanceof` で判定できる。
+各版は同じ関数名と引数の並びを持ち、主に型が違う (型以外の違いは §7 に書く)。import 元を変えるだけで版を切り替えられる。使わない版のサブパッケージは読み込まれない。TimespecError、文法、コンテキストの文字列は版をまたいで共有する。TimespecError は 1 つのクラスなので、どの版のエラーも `instanceof` で判定できる。
 
 ## 6. `@kawaz/timespec/ms`
 
@@ -575,7 +575,7 @@ type ParserContextInit = {
   tz?: string | undefined    // IANA のタイムゾーン名 (§5.5)
   min?: string | undefined   // 定義域の下端の式 (§4.4)
   max?: string | undefined   // 定義域の上端の式
-  timeZoneNames?: 'check' | 'ignore' | undefined   // タイムゾーン名を扱えない版で、§3 の範囲のタイムゾーン名を読み飛ばすか。既定は 'check'。タイムゾーン名を扱える版では使わない
+  timeZoneNames?: 'check' | 'ignore' | undefined   // タイムゾーン名を扱えない版で、§3 の範囲のタイムゾーン名を読み飛ばすか。既定は 'check'。タイムゾーン名を扱える版 (§7) には無い
 }
 
 // 半開区間 [since, until)。null はその側が無制限
@@ -709,4 +709,36 @@ readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undef
 - 処理系の Temporal が知らないタイムゾーン名は `unknown_timezone`。
 - §5.5 の書き出しで、ローカル時刻で解釈していた場合に `tz` に書く OS のタイムゾーン名は `Temporal.Now.timeZoneId()` で得る。
 
-日時の下限は `@kawaz/timespec/ms` と同じ `0001-01-01T00:00:00Z`。ns での値の範囲の上限、型と関数の一覧はまだ決めていない。
+値の範囲:
+
+- 日時の範囲は `0001-01-01T00:00:00Z` (`@kawaz/timespec/ms` と同じ下限) から、Temporal の `Instant` の上限の `275760-09-13T00:00:00Z` まで。
+- 期間の範囲は、`Temporal.Duration` で表せる範囲 (秒の絶対値が 2⁵³ 未満。ns の端数を含む)。第 1 部の最低限 (絶対値が 315,576,000,000 秒まで) を含む。
+- どちらも範囲外はエラー (`out_of_range`)。
+- 日時の小数秒は 9 桁 (ns) まで。それより下は §4.2 の規則で切り捨てる。
+
+```ts
+type Offset = string       // §6 と同じ
+
+type ParserContextInit = {
+  now?: Temporal.Instant | undefined
+  offset?: Offset | undefined
+  tz?: string | undefined    // IANA のタイムゾーン名 (§5.5)
+  min?: string | undefined   // 定義域の下端の式 (§4.4)
+  max?: string | undefined   // 定義域の上端の式
+}
+
+// 半開区間 [since, until)。null はその側が無制限 (§6 と同じ)
+type TimeRange = { since: Temporal.Instant | null; until: Temporal.Instant | null }
+
+type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { duration: Temporal.Duration }
+
+// TimespecError と Result は §6 と同じ (版をまたいで共有する)
+```
+
+関数は §6 と同じ名前と引数の並びで、日時 (`EpochMs`) を `Temporal.Instant` に、期間 (`DurationMs`) を `Temporal.Duration` に置き換えたもの (`newParserContext`、`p.withNow`、`p.parseTimestamp`、`p.parseDuration`、`p.parseTimeRange`、`p.parseTimeRangeFromEnds`、`p.parseTimeSpec`、`p.parse`、各 Safe 版、ショートハンド、format 系・normalize 系・コンテキストの文字列の関数)。§6 と違う点は次のとおり。
+
+- 返す `Temporal.Duration` は、時間以下の単位 (`hours` から `nanoseconds`) に大きい方から分解した値にする (`1h30m` は `PT1H30M`、`1d2h` は `PT26H`)。`days` を使わないのは、Temporal では `ZonedDateTime` に `days` を足すと暦日として扱われ、この仕様の `d` (24 時間固定) と意味が変わるため。
+- format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。
+- 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。
+- `withNow` に範囲外の `Temporal.Instant` を渡した場合は `out_of_range` (`invalid_number` は number の誤りの分類なので使わない)。
+- `ParserContextInit` は `timeZoneNames` を持たない (タイムゾーン名を扱える版なので、読み飛ばす必要が無い)。
