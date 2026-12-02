@@ -69,3 +69,33 @@ npm・crates.io・PyPI・pkg.go.dev に同名が無く、GitHub の同名リポ�
 - PyPI: `https://pypi.org/pypi/<name>/json`
 - Go: `https://pkg.go.dev/search?q=<name>&m=package`
 - GitHub: リポ名の完全一致の検索と、スター順での再確認
+
+## 2 回目 (時間を表す語根を含むもの)
+
+1 回目の推し `whenspec` は、プログラミングでは `when` が条件分岐の語 (Kotlin の `when`、SQL の `CASE WHEN`、VS Code の when 句) として定着していて、時間の感じが薄いという評価だった。2 回目は、時間を表すことが一目で分かる語根 (time、chrono、tempo、clock など) を含む候補に限って調べた。調べ方と表の読み方は 1 回目と同じ。
+
+| 候補 | 方向 | 意味 | npm | GitHub の目立つ同名 | crates.io | PyPI | Go | 既存の概念との衝突 | 長さ | 所感 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| timeform | 表記 | 時間の形式 | なし | 同名多数 (★0) | なし | なし | なし | 競馬データの Timeform (登録商標) | 8 字 | 著名なブランドと同じ綴り |
+| timegram | 表記 | 時間を記す語形 | なし | `Kramarich0/Timegram` ★2 | なし | あり (時系列予測の文法) | なし | PyPI の同名が時間の分野 | 8 字 | 同名パッケージあり |
+| timephrase | 表記 | 時間を表す短い句 | なし | `tmichov/TimePhrase` ★0 | なし | なし | 同名あり | 同名の Go パッケージ | 10 字 | 既存の名前 |
+| chronoform | 表記 | chrono + form | なし | 同名複数 (★0) | なし | なし | なし | ChronoForms (Joomla のフォーム製品) | 10 字 | 複数形の製品と紛らわしい |
+| tempoform | 表記 | tempo + form | なし | なし | なし | なし | なし | 日時ライブラリ FormKit Tempo と語が近い。tempo は音楽の速さとも読める | 9 字 | 空いているが音楽寄り |
+| chronorange | 区間 | 時間の範囲 | なし | `jai2826/chronorange` ★0 | なし | なし | なし | `chrono-range` (日付範囲の解析) が近い | 11 字 | 同じ分野の近い名前あり |
+| chronowindow | 区間 | 時間の窓 | なし | なし | なし | なし | なし | 見つからず | 12 字 | 長い。単体の日時には狭い |
+| timeband | 区間 | 時間の帯 | なし | `handal95/Timeband` ★6 | なし | なし | 同名複数 | 時系列データの品質の同名 | 8 字 | 既存の名前が多い |
+| clockspan | 区間 | 時計で測る時間の幅 | なし | `geransmith/clockspan` ★2 | なし | なし | なし | clock は時刻寄り | 9 字 | 年月や日時を包みにくい |
+| temporange | 区間 | tempo + range | なし | なし | なし | なし | なし | tempo は音楽の速さとも読める | 10 字 | 単体の日時には狭い |
+| timequery | 問い合わせ | 時間の条件の問い合わせ | なし | `branj/timeQuery` ★4 ほか | なし | あり | なし | 同名の日時操作のリポ | 9 字 | 同名あり |
+| chronoquery | 問い合わせ | 時間の問い合わせ | なし | `Bathinanna/ChronoQuery` ★0 | なし | なし | なし | 見つからず | 11 字 | 同名リポあり |
+| clockquery | 問い合わせ | 時刻の条件の問い合わせ | なし | なし | なし | なし | なし | clock は時点寄り | 10 字 | 期間の表記全体には狭い |
+| tempoquery | 問い合わせ | 時間の条件の問い合わせ | なし | なし | なし | なし | なし | Grafana Tempo (トレース検索) の SDK に `TempoQueryType` | 10 字 | 既存の検索製品と近い |
+| timebox | 短い語 | 時間を区切る箱 | あり | `Alt-er/timebox` ★185 ほか | なし | あり | 同名複数 | timeboxing (時間管理の手法) | 7 字 | 競合が強い |
+| timekey | 短い語 | 時間を解釈する鍵 | なし | 同名複数 (最大 ★3) | なし | なし | 同名あり | 時間制限付きの鍵などと読める | 7 字 | 意味が見えにくい |
+| timepin | 短い語 | 時点をピン留め | なし | 同名複数 (★0) | なし | なし | なし | 見つからず | 7 字 | 期間と区間に合わない |
+| chronal | 短い語 | 「時間の」を意味する形容詞 | あり (日時の utility) | `cognitivitydev/Chronal` ★113 | なし | なし | なし | 同名の日時ライブラリ | 7 字 | 既存のパッケージと強く衝突 |
+| tempus | 短い語 | ラテン語で「時間」 | あり | `eddyizm/tempus` ★1465 ほか | あり | あり | 同名複数 | 多用途の同名 | 6 字 | 空いていない |
+| timecut | 短い語 | 時間を切り出す | あり (映像の録画) | `tungs/timecut` ★656 | なし | なし | なし | 動画の切り出し | 7 字 | 既存の名前が強い |
+| chronotation | 表記 | chrono + notation、時間の表記法 | なし | `Vaishu-Goat/Chronotation` ★0 | なし | なし | 未確認 | 見つからず | 12 字 | 意味は「時間の表記法」そのもの。長い (統括が追加で照合) |
+
+衝突が見つからなかった候補: `tempoform`、`chronowindow`、`temporange`、`clockquery` (`tempoquery` は Grafana Tempo に近いので外す)。`chronotation` は同名リポが 1 件 (★0) あるだけ。
