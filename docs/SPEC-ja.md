@@ -549,7 +549,9 @@ Temporal に依存しない。実装の精度は ms で、値はすべて number
 - 期間の範囲は、絶対値が 2⁵³ − 1 ms まで。
 - どちらも範囲外はエラー (`out_of_range`)。
 - 期間の単位 `us`・`ns` で書いた値は、§4.1・§4.2 の規則で ms にする (期間と加減算は丸め、`@` の項は切り捨て)。
-- コンテキストの `tz` キー (§5.5) は扱わない。書くとエラー。
+- タイムゾーン名を扱えない実装として振る舞う。式の中のタイムゾーン名は `unsupported_timezone` のエラーにする (§3 のタイムゾーン名を読み飛ばすオプションで読み飛ばせるものを除く)。
+- コンテキストの `tz` キーは、§5.5 のタイムゾーン名を扱えない実装の規則で読む (`offset` で近似し、`tz` があって `offset` が空なら `unsupported_timezone`)。ただし、`tz` が実行中の機械の OS のタイムゾーン名と一致すれば、OS のローカル時刻として解釈する。同じ機械での再実行が初回と同じ結果になるようにするため。文字列が明示した `tz` を、その規則を持つ機械で守るだけで、推測はしない。そのため結果は機械によって「正確」と「`offset` による近似」に分かれ、正確な側は `@kawaz/timespec/temporal` (§7) の結果と一致する。
+- OS のタイムゾーン名は、Intl から名前だけを読む (`Intl.DateTimeFormat().resolvedOptions().timeZone`)。オフセットの計算などの処理は Intl にさせない。読んだ名前は、上の一致の判定と、§5.5 の書き出しの `tz` に使う。
 
 ```ts
 type EpochMs = number      // 日時
@@ -559,6 +561,7 @@ type Offset = string       // "Z"、"z"、"±HH:MM"、"±HHMM"、"±HH:MM:SS"、
 type ParserContextInit = {
   now?: EpochMs | undefined
   offset?: Offset | undefined
+  tz?: string | undefined    // IANA のタイムゾーン名 (§5.5)
   min?: string | undefined   // 定義域の下端の式 (§4.4)
   max?: string | undefined   // 定義域の上端の式
 }
@@ -575,6 +578,8 @@ class TimespecError extends Error {
       | 'out_of_range'
       | 'range_without_anchor'
       | 'clock_mismatch'
+      | 'unknown_timezone'
+      | 'unsupported_timezone'
       | 'invalid_context'
       | 'invalid_number'      // 引数の number が NaN・Infinity・整数でない・範囲外 (第 2 部だけの分類)
   input: string | number      // 失敗した文字列そのもの (invalid_number では渡した number)
@@ -587,11 +592,11 @@ type Result<T> =
 ```
 
 - `ParserContextInit` の各キーは `undefined` も受け付ける (`exactOptionalPropertyTypes` が有効でも、`p.offset` などの値をそのまま渡せるように)。
-- `ParserContextInit` の文字列の値 (`offset`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` はローカル時刻、`min: ""` はその側が無制限)。`tz` を扱う版の `tz` も同じ。
+- `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` と `tz: ""` ならローカル時刻、`min: ""` はその側が無制限)。空文字列で渡したキーは、`p.offset`・`p.tz`・`p.min`・`p.max` では `undefined` になる。
 - TimespecError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` では失敗した側の端点、`parse` では失敗した要素の文字列で、配列の何番目かは持たない。
 - 符号なしの端点どうし (`range_without_anchor`) の場合、`parseTimeRange` では `input` は区間の文字列で `index` は `..` の位置、`parseTimeRangeFromEnds` では `input` は右の端点の文字列で `index` は 0。
 
-エラーの message には、原因と対処法を書く。例: `parseDuration('-1h')` の場合は「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。`parseDuration('1M')` や `parse(['1d/D'])` の場合は「暦の単位 (Y / M / D)・切り捨て・T は、向きの決まった日時の式でだけ使える。日時なら -1M / +1M のように符号を付け、区間の端点なら 1M.. のように書く。期間なら 30d のように長さが一定の単位で書く」。`parseTimestamp('today')` の場合は「today は使えない。今日の 00:00 は now/D と書く」。`parseTimestamp('now+09:00')` の場合は「now は瞬間なので、オフセットを付けても値は変わらない。結果をそのオフセットで表示したい場合は、出力のオフセットを指定する。暦の演算 (+1M、/D など) をそのオフセットで行いたい場合は、その演算の直後に書く (例: now+1M+09:00)」。`parseTimestamp('now/W')` と `parseTimestamp('now/w')` の場合は「週の始まりは地域でも言語・規格でも日曜と月曜に割れているため /W は無い。月曜始まりなら /mon、日曜始まりなら /sun と書く」。`parseTimestamp('now/d')` の場合は「日の切り捨ては /D と書く (暦の単位 Y / M / D は大文字)」(`/y` も同じく `/Y` を案内する)。`parseDuration('500msec')` の場合は「msec は使えない。ミリ秒は 500ms と書く」(`millis` なども同じく短い形を案内する)。
+エラーの message には、原因と対処法を書く。例: `parseDuration('-1h')` の場合は「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。`parseDuration('1M')` や `parse(['1d/D'])` の場合は「暦の単位 (Y / M / D)・切り捨て・T は、向きの決まった日時の式でだけ使える。日時なら -1M / +1M のように符号を付け、区間の端点なら 1M.. のように書く。期間なら 30d のように長さが一定の単位で書く」。`parseTimestamp('today')` の場合は「today は使えない。今日の 00:00 は now/D と書く」。`parseTimestamp('now+09:00')` の場合は「now は瞬間なので、オフセットを付けても値は変わらない。結果をそのオフセットで表示したい場合は、出力のオフセットを指定する。暦の演算 (+1M、/D など) をそのオフセットで行いたい場合は、その演算の直後に書く (例: now+1M+09:00)」。`parseTimestamp('now/W')` と `parseTimestamp('now/w')` の場合は「週の始まりは地域でも言語・規格でも日曜と月曜に割れているため /W は無い。月曜始まりなら /mon、日曜始まりなら /sun と書く」。`parseTimestamp('now/d')` の場合は「日の切り捨ては /D と書く (暦の単位 Y / M / D は大文字)」(`/y` も同じく `/Y` を案内する)。`parseDuration('500msec')` の場合は「msec は使えない。ミリ秒は 500ms と書く」(`millis` なども同じく短い形を案内する)。`parseTimestamp('@-86400s')` の場合は「@ の項は負にできない。1970 年より前は @0s-86400s のように書く」。
 
 ### 6.1 パース
 
@@ -602,7 +607,8 @@ newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 // 以下は ParserContext のメンバー (p は newParserContext の戻り値)
 p.now: EpochMs
 p.offset: Offset | undefined
-p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直す
+p.tz: string | undefined
+p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直し、解決できない場合は TimespecError (kind は invalid_context。newParserContext で定義域の式を解決できない場合と同じ)
 p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・整数でない・範囲外の場合、withNow は TimespecError (kind は invalid_number) を throw し、Safe 版は失敗を返す
 p.domain: TimeRange                 // 解決した定義域 (定義域が無ければ since / until とも null)
 p.min: string | undefined           // 書かれたままの定義域の式 (§5.5 の書き出しで使う)
@@ -677,13 +683,17 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undefined>): Result<ParserContextInit>
 ```
 
-- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。
+- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`offset` と `tz` は §5.5 のとおり 1 つの枠として上書きする (片方だけが書かれていれば、もう片方の `base` の値は残さない)。
 - `formatContextString` は §5.5 の規則で書き出す。
 - `readContextEnv` は環境変数 `TIMESPEC_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうためである。
 - `readContextEnv[Safe]` で `env` を省略し、実行環境に `process.env` が無い場合 (ブラウザなど) は、`TIMESPEC_CONTEXT` が未設定として扱い、`base` をそのまま返す。
 
 ## 7. `@kawaz/timespec/temporal`
 
-値を Temporal の型で持つ版。実装の精度は ns で、コンテキストの `tz` キー (§5.5) で IANA のタイムゾーンを扱う。`@kawaz/timespec/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimespecError、文法、コンテキストの文字列は、第 2 部の冒頭のとおり版をまたいで共有する。Temporal はグローバルの `Temporal` を使う。
+値を Temporal の型で持つ版。実装の精度は ns で、タイムゾーン名を扱える実装として振る舞う (式の中のタイムゾーン名 (§3) と、コンテキストの `tz` キー (§5.5))。`@kawaz/timespec/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimespecError、文法、コンテキストの文字列は、第 2 部の冒頭のとおり版をまたいで共有する。Temporal はグローバルの `Temporal` を使う。
 
-日時の下限は `@kawaz/timespec/ms` と同じ `0001-01-01T00:00:00Z`。`tz` とオフセットの関係、ns での値の範囲の上限、型と関数の一覧はまだ決めていない。
+- タイムゾーンの規則は、処理系の Temporal が持つ tz のデータに従う。処理系や版によって tz のデータが違うと、同じタイムゾーン名でも過去・未来のオフセットが変わりうる (コンテキストの `offset` の照合 (§5.5) でこの違いを検出する)。
+- 処理系の Temporal が知らないタイムゾーン名は `unknown_timezone`。
+- §5.5 の書き出しで、ローカル時刻で解釈していた場合に `tz` に書く OS のタイムゾーン名は `Temporal.Now.timeZoneId()` で得る。
+
+日時の下限は `@kawaz/timespec/ms` と同じ `0001-01-01T00:00:00Z`。ns での値の範囲の上限、型と関数の一覧はまだ決めていない。
