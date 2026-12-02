@@ -42,7 +42,7 @@ origin: "自リポ TODO"
 - 書き出しの `offset`: ローカル時刻 (または tz) で解釈している時は now の時点のオフセット、`offset` で近似している時は近似に使ったオフセット。近似していた時も `tz` には読んだ名前を書く
 - normalize 系の出力は、コンテキストに `tz` があればその日時の時点の tz のオフセット (`/ms` 版で tz が OS と一致しない時は近似に使う `offset`)
 - 日時の出力 (§5.1) には角括弧のタイムゾーン名を付けない
-- API: `ParserContextInit.tz?: string | undefined` と `p.tz: string | undefined` (名前と型は kawaz に確認中)
+- API: `ParserContextInit.tz?: string | undefined` と `p.tz: string | undefined` (2026-12-02 に kawaz が確認)
 - (Fable の検査を受けて) オフセットとタイムゾーン名を両方書いた所の暦の基準はタイムゾーン名で、オフセットは照合と 2 度ある時刻の選択にだけ使う
 - (同) `Z` とタイムゾーン名の組 (`2026-10-25T02:30Z[Europe/Berlin]`) は、RFC 9557 (§2.2 で `Z` は「ローカルのオフセットを主張しない」) と Temporal のとおり照合しない。瞬間は UTC で決まり、暦の基準はタイムゾーン名。`+00:00[Europe/Berlin]` は照合して食い違えばエラー
 - (同) 照合の粒度: 書かれたオフセットが分までなら、タイムゾーンのオフセットを分に丸めた値との一致を認める (Temporal と同じ。1880 年の Asia/Tokyo +09:18:59 は `+09:19` と `+09:18:59` で一致、`+09:18` は不一致)
