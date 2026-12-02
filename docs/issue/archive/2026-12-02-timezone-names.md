@@ -1,9 +1,11 @@
 ---
 title: "式の中とコンテキストでタイムゾーン名を扱う"
-status: open
+status: resolved
 category: task
 created: 2026-12-02
 origin: "自リポ TODO"
+close_reason: documented
+close_ref: "docs/SPEC-ja.md §0、§3、§4.2〜§4.6、§5.5、§6、§7"
 ---
 
 # 式の中とコンテキストでタイムゾーン名を扱う

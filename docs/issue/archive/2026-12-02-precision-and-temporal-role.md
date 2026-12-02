@@ -1,9 +1,11 @@
 ---
 title: "多言語展開を前提にした精度の書き方と、Temporal 版の役割"
-status: open
+status: resolved
 category: task
 created: 2026-12-02
 origin: "自リポ TODO"
+close_reason: documented
+close_ref: "docs/SPEC-ja.md の第 1 部と第 2 部"
 ---
 
 # 多言語展開を前提にした精度の書き方と、Temporal 版の役割
@@ -83,13 +85,13 @@ kawaz の案 (2026-12-02): 版ごとにサブパッケージ (`/ms`、`/temporal
 | format | 1ms 未満を捨てて出力する | ns まで出力する |
 | 文法 | 同じ | 小数秒 9 桁、`us` / `ns` の単位を入れるか |
 
-IANA のタイムゾーンは `Intl.DateTimeFormat` だけでも実装できることを確かめた ([findings](../findings/2026-12-02-intl-timezone-without-tzdb.md)) が、Intl は表示のための API で、機械的な処理とは別の都合で設計が変わる (オフセットの文字列がロケールで U+2212 になる等) ので、このライブラリの処理には使わない。タイムゾーンは Temporal 版で扱う (kawaz、2026-12-02)。コアは今のとおり、Date による OS のローカル時刻とオフセットだけを扱い、`tz` キーはエラーのままにする。
+IANA のタイムゾーンは `Intl.DateTimeFormat` だけでも実装できることを確かめた ([findings](../../findings/2026-12-02-intl-timezone-without-tzdb.md)) が、Intl は表示のための API で、機械的な処理とは別の都合で設計が変わる (オフセットの文字列がロケールで U+2212 になる等) ので、このライブラリの処理には使わない。タイムゾーンは Temporal 版で扱う (kawaz、2026-12-02)。コアは今のとおり、Date による OS のローカル時刻とオフセットだけを扱い、`tz` キーはエラーのままにする。
 
 役割の候補は「ms の包み直し (今)」「ns + tz の実装」「サブパッケージを持たない」の 3 つ。どれにするかによって、Instant を受け付けるか、now を ns で持つか、などの個別の判断が全部変わる。
 
 ## TODO
 
 - [x] 第 1 部で精度を変数にした場合に書き直す範囲を見積もる
-- [x] 各言語の時刻・期間の型が持つ精度を調べ、docs/research/ に記録する ([調査](../research/2026-12-02-time-types-precision-range.md))
+- [x] 各言語の時刻・期間の型が持つ精度を調べ、docs/research/ に記録する ([調査](../../research/2026-12-02-time-types-precision-range.md))
 - [x] 「決める必要があるもの」と Temporal 版の役割を裁定待ちに出す (QUESTIONS.md の LN-Q1〜Q6)
 - [ ] 裁定に従って第 1 部と §7 を書き直す

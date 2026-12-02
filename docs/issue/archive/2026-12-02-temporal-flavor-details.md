@@ -1,9 +1,11 @@
 ---
 title: "Temporal 版 (§7) の型と関数の一覧と値の範囲"
-status: open
+status: resolved
 category: task
 created: 2026-12-02
 origin: "自リポ TODO"
+close_reason: documented
+close_ref: "docs/SPEC-ja.md §7"
 ---
 
 # Temporal 版 (§7) の型と関数の一覧と値の範囲
@@ -28,7 +30,7 @@ Temporal 版 (`@kawaz/timespec/temporal`) は、ns の精度とタイムゾー�
 
 ## 判断を保留するもの
 
-- [解決に使ったオフセットを返す関数](2026-12-02-explain-offsets-used.md) は、今は §7 に入れない (今すぐ要る用途が無い)。idea のまま残す
+- [解決に使ったオフセットを返す関数](../2026-12-02-explain-offsets-used.md) は、今は §7 に入れない (今すぐ要る用途が無い)。idea のまま残す
 
 ## TODO
 
