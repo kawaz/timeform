@@ -499,7 +499,7 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,min=,max=now
 
 Temporal に依存しない。実装の精度は ms で、値はすべて number (ミリ秒単位の整数)。日時と期間の演算には専用の関数を用意せず、number の `+` / `-` をそのまま使う。
 
-- 日時の範囲は `0000-01-01T00:00:00.000Z` (epoch から −62167219200000 ms) から `275760-09-13T00:00:00.000Z` (8.64e15 ms。JS の Date と Temporal の上限と同じ) まで。
+- 日時の範囲は `0001-01-01T00:00:00.000Z` (epoch から −62135596800000 ms) から `275760-09-13T00:00:00.000Z` (8.64e15 ms。JS の Date と Temporal の上限と同じ) まで。下限を第 1 部の最低限と同じにするのは、どのオフセット (最も負の -23:59:59 も含む) で出力しても年が 0 以上に収まり、出力を解釈し直せるようにするため (年 0 の日時は文法では読めるが、値は範囲外になる)。
 - 期間の範囲は、絶対値が 2⁵³ − 1 ms まで。
 - どちらも範囲外はエラー (`out_of_range`)。
 - 期間の単位 `us`・`ns` で書いた値は、§4.1・§4.2 の規則で ms にする (期間と加減算は丸め、`@` の項は切り捨て)。
@@ -566,6 +566,7 @@ p.parseTimestamp(s: string): EpochMs             / p.parseTimestampSafe(s: strin
 p.parseDuration(s: string): DurationMs           / p.parseDurationSafe(s: string): Result<DurationMs>
 p.parseTimeRange(s: string): TimeRange           / p.parseTimeRangeSafe(s: string): Result<TimeRange>
 p.parseTimeRangeFromEnds(since?, until?): TimeRange   / p.parseTimeRangeFromEndsSafe(since?, until?): Result<TimeRange>
+p.parseTimeSpec(s: string): TimeSpec             / p.parseTimeSpecSafe(s: string): Result<TimeSpec>
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
@@ -574,7 +575,8 @@ p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): 
 - パース関数は文字列だけを受け付ける。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
 - 単位のない数字だけの文字列は、期間としてはエラー (§3。8・10・12・14 桁は日時として解釈される)。単位のない数字を期間として受け付けたいアプリケーションは、単位を決めて補ってから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
-- `parse` の種類の判定: `..` を含めば区間。それ以外は §3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
+- `parseTimeSpec` は文字列 1 つを、`parse` は配列を解釈する (`p.parse([s])[0]` と書かずに済むように)。
+- `parseTimeSpec` と `parse` の種類の判定: `..` を含めば区間。それ以外は §3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
 
 - `parseTimeRangeFromEnds` に空文字列を渡すとエラー。端点を省略する場合は `undefined` を渡す。
 - 定義域 (§4.4) は、`parseTimeRange` と `parseTimeRangeFromEnds` の結果、および `parse` が区間として解釈した要素に適用する。
@@ -583,7 +585,7 @@ p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): 
 
 ```ts
 parseTimestamp(s, init?) / parseTimestampSafe(s, init?)
-parseTimeRange(s, init?) / parseTimeRangeFromEnds(since?, until?, init?) / parse(strs, init?) と各 Safe
+parseTimeRange(s, init?) / parseTimeRangeFromEnds(since?, until?, init?) / parseTimeSpec(s, init?) / parse(strs, init?) と各 Safe
 parseDuration(s) / parseDurationSafe(s)          // 期間は now にもオフセットにも依存しない
 ```
 
@@ -638,4 +640,4 @@ readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undef
 
 値を Temporal の型で持つ版。実装の精度は ns で、コンテキストの `tz` キー (§5.5) で IANA のタイムゾーンを扱う。`@kawaz/timespec/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimespecError、文法、コンテキストの文字列は、第 2 部の冒頭のとおり版をまたいで共有する。Temporal はグローバルの `Temporal` を使う。
 
-`tz` とオフセットの関係、ns での値の範囲、型と関数の一覧はまだ決めていない。
+日時の下限は `@kawaz/timespec/ms` と同じ `0001-01-01T00:00:00Z`。`tz` とオフセットの関係、ns での値の範囲の上限、型と関数の一覧はまだ決めていない。
