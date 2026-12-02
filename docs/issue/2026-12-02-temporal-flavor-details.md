@@ -32,5 +32,5 @@ Temporal 版 (`@kawaz/timespec/temporal`) は、ns の精度とタイムゾー�
 
 ## TODO
 
-- [ ] §7 に反映する
+- [x] §7 に反映する (反映の時に、format の出力のオフセットに知らないタイムゾーン名を渡した場合と、範囲外の Instant を渡した場合は、§6.2 と同じく RangeError とした)
 - [ ] 独立の検査を通す

@@ -739,6 +739,7 @@ type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { d
 
 - 返す `Temporal.Duration` は、時間以下の単位 (`hours` から `nanoseconds`) に大きい方から分解した値にする (`1h30m` は `PT1H30M`、`1d2h` は `PT26H`)。`days` を使わないのは、Temporal では `ZonedDateTime` に `days` を足すと暦日として扱われ、この仕様の `d` (24 時間固定) と意味が変わるため。
 - format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。
-- 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。
+- 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。不正なオフセットと同じく、処理系の Temporal が知らないタイムゾーン名を渡した場合は RangeError を throw する (呼び出すプログラムの誤りなので、利用者の入力の誤りを表す TimespecError と区別する。§6.2)。
+- format 系の関数に範囲外の値 (日時の範囲を外れる `Temporal.Instant`) を渡した場合も、§6.2 と同じく RangeError を throw する。
 - `withNow` に範囲外の `Temporal.Instant` を渡した場合は `out_of_range` (`invalid_number` は number の誤りの分類なので使わない)。
 - `ParserContextInit` は `timeZoneNames` を持たない (タイムゾーン名を扱える版なので、読み飛ばす必要が無い)。
