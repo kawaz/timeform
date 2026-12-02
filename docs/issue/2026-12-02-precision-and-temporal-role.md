@@ -37,6 +37,7 @@ kawaz の案 (2026-12-02): 版ごとにサブパッケージ (`/ms`、`/temporal
 
 - LN-Q1 (2026-12-02): 第 1 部では全実装が満たす最低限の範囲だけを決め、超える範囲は実装が決める (範囲外は out_of_range)。日時は 0001-01-01〜9999-12-31 (UTC)、期間は ±315,576,000,000 秒 (Protocol Buffers の Duration と同じ約 1 万年)。TS のコアは 0000〜275760 年を実装の範囲として持つ。0001 年からにするのは、Python・.NET・Protocol Buffers が年 0 を持たないため
 - LN-Q2 の一部 (2026-12-02): 期間の単位に `us` と `ns` を足す。精度より細かい値は §4.1 の丸めに従う。秒より小さい単位に長い形は足さず、よく書かれる別名 (`msec`、`millis`、`milliseconds`、`usec`、`micros`、`microseconds`、`nsec`、`nanos`、`nanoseconds`) は字句として認識して短い形を案内するエラーにする (LN-Q2)
+- 秒以上の単位の長い形も外す (2026-12-02、kawaz)。期間の単位は短い形 (`w d h m s ms us ns`) だけにし、`day`、`mins`、`seconds` などは字句として認識して短い形を案内するエラーにする。綴りを 1 つに決めるためと、「day」「week」が暦の上の日・週と読まれて 24 時間固定の `d`・`w` と取り違えられるのを防ぐため (`1day` には `1d` と `1D` の違いを案内する)。SPEC に反映済み
 - LN-Q7 (2026-12-02): パースでは `µs` (U+00B5) と `μs` (U+03BC) を `us` と同じに受け付ける。出力と正規化は常に `us`
 - LN-Q5 (2026-12-02): 第 1 部で言語中立のエラーの分類 `syntax`、`invalid_datetime`、`out_of_range`、`range_without_anchor`、`invalid_context` を定義し、各言語は自分の形 (TS なら kind) で表す。`invalid_number` は第 2 部だけに置く
 - LN-Q6 (2026-12-02): Temporal 版は ns + tz の実装にする。版ごとのサブパッケージ (`/ms`、`/temporal`、将来の `/timespec`) で関数名を揃え、直下は `/ms` を re-export する。`parseTimestampTemporal` のような接尾辞はやめる。Temporal 版の細部 (tz とオフセットの関係、ns での範囲、戻り値の型の細部) は別に詰める
