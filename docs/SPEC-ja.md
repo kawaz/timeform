@@ -579,7 +579,7 @@ p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): 
 - `parseTimeSpec` と `parse` の種類の判定: `..` を含めば区間。それ以外は §3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
 
 - `parseTimeRangeFromEnds` に空文字列を渡すとエラー。端点を省略する場合は `undefined` を渡す。
-- 定義域 (§4.4) は、`parseTimeRange` と `parseTimeRangeFromEnds` の結果、および `parse` が区間として解釈した要素に適用する。
+- 定義域 (§4.4) は、`parseTimeRange` と `parseTimeRangeFromEnds` の結果、および `parseTimeSpec` と `parse` が区間として解釈したものに適用する。
 
 ショートハンド (コンテキストを作らずに呼ぶ):
 
