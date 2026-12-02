@@ -555,10 +555,10 @@ Temporal に依存しない。実装の精度は ms で、値はすべて number
 - 期間の範囲は、絶対値が 2⁵³ − 1 ms まで。
 - どちらも範囲外はエラー (`out_of_range`)。
 - 期間の単位 `us`・`ns` で書いた値は、§4.1・§4.2 の規則で ms にする (期間と加減算は丸め、`@` の項は切り捨て)。
-- タイムゾーン名を扱えない実装として振る舞う。式の中のタイムゾーン名 (`UTC` を含む) は `unsupported_timezone` のエラーにする (§3 のタイムゾーン名を読み飛ばすオプションで読み飛ばせるものを除く)。角括弧の中のオフセット (`[+09:00]`、`[+0900]`) は受け付ける (§3)。
+- タイムゾーン名を扱えない実装として振る舞う。式の中のタイムゾーン名 (`UTC` を含む) は `unsupported_timezone` のエラーにする (§3 のタイムゾーン名を読み飛ばすオプションで読み飛ばせるものを除く)。角括弧の中のオフセット (`[+09:00]`、`[+0900]`) は受け付ける (§3)。読み飛ばすオプションの API での名前と渡し方はまだ決めていない (コンテキストの文字列のキーにはしない)。
 - コンテキストの `tz` キーは、§5.5 のタイムゾーン名を扱えない実装の規則で読む (`offset` で近似する)。ただし、`tz` が実行中の機械の OS のタイムゾーン名と一致すれば、OS のローカル時刻として解釈する。同じ機械での再実行が初回と同じ結果になるようにするため。文字列が明示した `tz` を、その規則を持つ機械で守るだけで、推測はしない。そのため結果は機械によって「正確」と「`offset` による近似」に分かれ、正確な側は `@kawaz/timespec/temporal` (§7) の結果と一致する。
   - 一致の判定では、名前の大文字・小文字を区別しない。別名 (`Asia/Calcutta` と `Asia/Kolkata`) は一致とみなさない (近似になるだけで、誤った解釈にはならない)。
-  - 一致して `offset` もある場合は、タイムゾーン名を扱える実装と同じく、コンテキストを読んだ時に 1 回だけ、now の時点のローカルのオフセット (Date で引く) と照合する (食い違えば `invalid_context`)。
+  - 一致して `offset` もある場合は、タイムゾーン名を扱える実装と同じく、コンテキストを作る時 (`newParserContext`) に 1 回だけ、now の時点のローカルのオフセット (Date で引く) と照合する (食い違えば `invalid_context`)。
   - 一致せず `offset` も空なら `unsupported_timezone`。
 - §5.5 の書き出しの `offset` は、OS のローカル時刻で解釈している場合は Date で引いた now の時点のローカルのオフセット、`offset` で近似している場合はそのオフセット。
 - OS のタイムゾーン名は、Intl から名前だけを読む (`Intl.DateTimeFormat().resolvedOptions().timeZone`)。オフセットの計算などの処理は Intl にさせない。読んだ名前は、上の一致の判定と、§5.5 の書き出しの `tz` に使う。
@@ -611,13 +611,13 @@ type Result<T> =
 ### 6.1 パース
 
 ```ts
-// 作成時に now を確定する (省略時は作成時の現在時刻)。オフセットは省略されたまま持つ
+// 作成時に now を確定する (省略時は作成時の現在時刻)。暦の基準 (offset と tz) は、省略されていれば省略されたまま (ローカル時刻として) 持つ
 newParserContext(init?: ParserContextInit): ParserContext
 newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 // 以下は ParserContext のメンバー (p は newParserContext の戻り値)
 p.now: EpochMs
-p.offset: Offset | undefined
-p.tz: string | undefined
+p.offset: Offset | undefined        // tz が無ければ渡したオフセット。tz があれば now の時点の tz のオフセット (withNow で now を替えれば計算し直す)
+p.tz: string | undefined            // 渡したタイムゾーン名のまま
 p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直し、解決できない場合は TimespecError (kind は invalid_context。newParserContext で定義域の式を解決できない場合と同じ)
 p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・整数でない・範囲外の場合、withNow は TimespecError (kind は invalid_number) を throw し、Safe 版は失敗を返す
 p.domain: TimeRange                 // 解決した定義域 (定義域が無ければ since / until とも null)
@@ -632,13 +632,14 @@ p.parseTimeSpec(s: string): TimeSpec             / p.parseTimeSpecSafe(s: string
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
-- `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない。ショートハンドの Safe 版に渡した `init` の誤り (不正なオフセット、定義域の式の誤り、NaN の now など) も Result の失敗として返す (kind は `invalid_context`。now の数値の誤りは `invalid_number`)。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
+- `Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない。ショートハンドの Safe 版に渡した `init` の誤り (不正なオフセット、定義域の式の誤り、NaN の now など) も Result の失敗として返す (kind は `invalid_context`。now の数値の誤りは `invalid_number`、扱えないタイムゾーン名と知らないタイムゾーン名は §4.6 のとおり `unsupported_timezone`・`unknown_timezone`)。`p.parseDurationSafe(s).value ?? 既定値` のように使える。
+- `init` に `offset` と `tz` を両方渡した場合は、`newParserContext` がその now で 1 回だけ照合する (§5.5。食い違えば `invalid_context`)。`withNow` では照合し直さない。`p.offset` を now の時点の `tz` のオフセットにするのは、p の値をそのまま `init` に渡して作り直しても照合が通るようにするため。
 - パース関数の名前は、対象の種類 (例: TimeRange) の後にエラーの通知方法 (Safe) を付ける (例: `parseTimeRangeSafe`)。
 - パース関数は文字列だけを受け付ける。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。
 - 単位のない数字だけの文字列は、期間としてはエラー (§3。8・10・12・14 桁は日時として解釈される)。単位のない数字を期間として受け付けたいアプリケーションは、単位を決めて補ってから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
 - `parseTimeSpec` は文字列 1 つを、`parse` は配列を解釈する (`p.parse([s])[0]` と書かずに済むように)。
-- `parseTimeSpec` と `parse` の種類の判定: `..` を含めば区間。それ以外は §3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
+- `parseTimeSpec` と `parse` の種類の判定: `..` を含めば区間 (角括弧の中の `..` は数えない)。それ以外は §3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
 
 - `parseTimeRangeFromEnds` に空文字列を渡すとエラー。端点を省略する場合は `undefined` を渡す。
 - 定義域 (§4.4) は、`parseTimeRange` と `parseTimeRangeFromEnds` の結果、および `parseTimeSpec` と `parse` が区間として解釈したものに適用する。
@@ -702,7 +703,7 @@ readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undef
 
 値を Temporal の型で持つ版。実装の精度は ns で、タイムゾーン名を扱える実装として振る舞う (式の中のタイムゾーン名 (§3) と、コンテキストの `tz` キー (§5.5))。`@kawaz/timespec/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimespecError、文法、コンテキストの文字列は、第 2 部の冒頭のとおり版をまたいで共有する。Temporal はグローバルの `Temporal` を使う。
 
-- タイムゾーンの規則は、処理系の Temporal が持つ tz のデータに従う。処理系や版によって tz のデータが違うと、同じタイムゾーン名でも過去・未来のオフセットが変わりうる (コンテキストの `offset` の照合 (§5.5) でこの違いを検出する)。
+- タイムゾーンの規則は、処理系の Temporal が持つ tz のデータに従う。処理系や版によって tz のデータが違うと、同じタイムゾーン名でも過去・未来のオフセットが変わりうる。コンテキストの `offset` の照合 (§5.5) で検出できるのは now の時点のオフセットの違いだけで、それ以外の時点の規則の違いは検出できない。
 - 処理系の Temporal が知らないタイムゾーン名は `unknown_timezone`。
 - §5.5 の書き出しで、ローカル時刻で解釈していた場合に `tz` に書く OS のタイムゾーン名は `Temporal.Now.timeZoneId()` で得る。
 
