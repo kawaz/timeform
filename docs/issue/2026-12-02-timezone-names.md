@@ -53,9 +53,9 @@ origin: "自リポ TODO"
 - (同) コンテキストを通したタイムゾーン名の誤りは、`invalid_context` にまとめず元の分類で出す (`unknown_timezone`、`unsupported_timezone`)。名前を直すか別の実装を使うかの区別を残すため。`tz` キーの形の誤り (`tz=[Europe/Berlin]`、`tz=+09:00`) と、`offset` と `tz` の食い違いは `invalid_context`
 - (同) 照合で検出できるのは now の時点のオフセットの違いだけで、過去・未来の規則の違いは検出できない (§7 の書き過ぎを直す)
 - (同、§7 を決める時の材料) `TZ=JST-9` のような POSIX 形式の TZ の環境では、node v26 の `Temporal.Now.timeZoneId()` は `UTC`、Date のローカルのオフセットは +09:00 と食い違う
+- (反映の時に) `-00:00` とタイムゾーン名の組は、Temporal と同じく `+00:00` と同じに照合する (値としての `-00:00` は `Z` と同じのまま)。`/ms` 版で tz が OS と一致せず近似している時の `p.offset` は、近似に使う渡したオフセット
 
 ## 残っていること
 
 - 読み飛ばすオプションの TS の API での名前と渡し方 (kawaz に確認)
-- Fable の検査の指摘を SPEC に反映する
 

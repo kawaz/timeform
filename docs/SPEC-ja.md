@@ -191,7 +191,7 @@ implied_rel = point_term zone? (trunc_op | time_op)*   // 符号なしで始ま�
 - 暦の基準がタイムゾーン名の場合は、この項の規則を、OS のタイムゾーンの代わりにそのタイムゾーンの規則で読み替えて適用する (`2026-03-29T02:30[Europe/Berlin]` は存在しない時刻なので 03:30+02:00)。
 - 時計の時刻を読む所 (§3) にオフセットとタイムゾーン名の両方が書かれている場合、暦の基準はタイムゾーン名で、オフセットは照合と 2 度ある時刻の選択にだけ使う。その時刻をそのタイムゾーンで読んだ時のオフセットが、書かれたオフセットと一致するかを照合する。2 度ある時刻なら、書かれたオフセットの方を採る (`2026-10-25T02:30+01:00[Europe/Berlin]` は 2 回目の 02:30)。書かれたオフセットがそのタイムゾーンのその時刻のオフセットと食い違う場合と、存在しない時刻の場合はエラー (`invalid_datetime`。`2026-10-25T02:30+03:00[Europe/Berlin]`、`2026-03-29T02:30+01:00[Europe/Berlin]`)。RFC 9557 と、Temporal の `ZonedDateTime.from` の既定と同じ扱い。
 - 書かれたオフセットが分までの形なら、タイムゾーンのオフセットを分に丸めた値との一致も認める (Temporal と同じ。1880 年の Asia/Tokyo の +09:18:59 には、`+09:19` と `+09:18:59` は一致し、`+09:18` は一致しない)。
-- オフセットが `Z` の場合は照合しない (RFC 9557 で `Z` は、ローカルのオフセットを主張しない表記のため。Temporal も同じ)。瞬間は UTC で決まり、暦の基準はタイムゾーン名 (`2026-10-25T02:30Z[Europe/Berlin]` は 2026-10-25T03:30+01:00)。`+00:00` は照合し、食い違えばエラー。
+- オフセットが `Z` の場合は照合しない (RFC 9557 で `Z` は、ローカルのオフセットを主張しない表記のため。Temporal も同じ)。瞬間は UTC で決まり、暦の基準はタイムゾーン名 (`2026-10-25T02:30Z[Europe/Berlin]` は 2026-10-25T03:30+01:00)。`+00:00` と `-00:00` は数値のオフセットとして照合し、食い違えばエラー (`-00:00` は値としては `Z` と同じだが、タイムゾーン名との組では Temporal と同じく `+00:00` と同じに扱う)。
 - 夏時間の開始で存在しない時刻は後ろへずらし (02:30 → 03:30)、夏時間の終了で 2 度ある時刻は早い方を採る。ECMAScript の `Date` や Temporal の `disambiguation: 'compatible'` と同じ扱い。
 - 24 時以上の繰り上げ、日付の加減算、切り捨ての結果も、ローカル時刻として上と同じ扱いで解釈する (24 時以上は、暦の日付を進めてから、その日のローカル時刻として解釈する)。
 - ただし `/h`・`/m`・`/s` の結果が夏時間の終了で 2 度ある時刻になる場合は、切り捨てる前の日時のオフセットを優先する (2 回目の 02:30:45 を `/m` で切り捨てると 2 回目の 02:30:00 になり、1 時間前に戻らない)。切り捨て後の時刻がそのオフセットでは存在しない場合は、早い方を採る。
@@ -616,7 +616,7 @@ newParserContext(init?: ParserContextInit): ParserContext
 newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 // 以下は ParserContext のメンバー (p は newParserContext の戻り値)
 p.now: EpochMs
-p.offset: Offset | undefined        // tz が無ければ渡したオフセット。tz があれば now の時点の tz のオフセット (withNow で now を替えれば計算し直す)
+p.offset: Offset | undefined        // tz が無ければ渡したオフセット。tz があれば now の時点の tz のオフセット (withNow で now を替えれば計算し直す)。この版で tz が OS のタイムゾーンと一致せず offset で近似している場合は、近似に使う渡したオフセット
 p.tz: string | undefined            // 渡したタイムゾーン名のまま
 p.withNow(now?: EpochMs)            // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直し、解決できない場合は TimespecError (kind は invalid_context。newParserContext で定義域の式を解決できない場合と同じ)
 p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・整数でない・範囲外の場合、withNow は TimespecError (kind は invalid_number) を throw し、Safe 版は失敗を返す
