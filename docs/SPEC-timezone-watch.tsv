@@ -1,0 +1,77 @@
+89318d21aa72	- 暦の単位 `Y` (年)、`
+94e00354a764	- オフセットを書かない日時の解
+22270b3aba48	- 式の中では、日時や演算の直後
+59129ce21f6e	- この仕様は、ローカルのオフセットが変わる地域 (夏時
+2f6f2c875bf4	- オフセット (省略できる):
+8134c354e6ff	- 英字は大文字・小文字を区別し
+184fd69f47c8	add_op      = si
+4a631b4950b7	trunc_op    = "/
+5624d3ebda43	time_op     = "T
+5f1a2a7b5b09	datetime    = da
+1307b07a4ba9	time_of_day = cl
+fe724c1b2595	zone        = ut
+688610e2b867	annotation  = "[
+700eb1d3d269	endpoint    = po
+d9885acb4c55	- 暦の単位・切り捨て・`T` 
+698ba07fd83e	### 3.2 日時・オフセット
+007fbe603c59	- RFC 9557 と同じ角括
+c3a6a58ce57a	- 注記を書ける位置は、起点の日
+1b9e2a83241d	- オフセットを書かずに注記だけ
+9b169e184cd9	- 注記の中には `[`・`]`
+8d624f0ca008	    - 区間の端点では、演算
+d65ec96ce406	| datetime | 書かれ
+3cafdfbd3d89	| time_of_day (`
+f4311ab37ce8	起点の後ろに続けられる演算は 4
+5dd88dcfcf1a	  - `Y`・`M` の加減算
+0d4df511be18	  - 1 つの項の中では、`Y
+542014be83d5	- 日時を、オフセット (切り捨
+9058811a160e	- それまでの値の日付と設定する
+778423215229	- 加減算の後ろに続けると、no
+5cabc1158f2c	#### 演算のオフセットと数値
+ce0103b1c465	- 日付の加減算と切り捨ては、コ
+74377b0404e9	- 別のオフセットで計算したい場
+a93bc3e82578	- 結果を変えないオフセットは書
+cdf20681e733	- 角括弧の注記は、どの位置に書
+5f7afd89b651	- utc_offset の時は
+648b5cfc5b71	   - 基準の端点を解決した値
+265fbeb35efb	   - いずれの場合も、設定す
+3bee84d0d7bc	   - 基準の端点がある場合、
+90d0764e5da9	   - このエラーにするのは、
+90ad49d52fb5	- 定義域は下端と上端をそれぞれ
+c254883a6674	| `13:00+1D` | 明
+098e91c58176	| `2026-01-01T23:00+
+51d2ff68b69e	| `2026-01-01T10:00Z..18
+17dd9ef6f87a	| `2026-01-01Z..
+1dd597168857	| `2026-01-01T10:00Z/D..
+01033f9d45d3	#### 角括弧の注記を書く場合
+c034aaebf3a4	解釈の失敗は次の分類のどれかにな
+55f3022a1742	| `syntax` | 文法に
+c2f5df4765c5	| `invalid_datet
+864467772541	| `clock_mismatc
+4511140b24db	| `invalid_conte
+7c8696fafed6	- 出力するオフセットを指定した
+0aa0765a724a	コンテキストは `key=val
+5f2e4cf35a82	| `now` | 日時の式 (
+50e37cd74e08	| `offset` | `Z`
+9ab1c99e66bf	| `tz` | 読むときは、値
+42251556801b	- どのキーも、値を空にする (
+dabb3b289418	- `tz` は値を検査せずに読
+c3c7e0374703	- 読むときは、次の順に評価する
+870ece56e7a9	- 書き出す `tz` は、常に
+3ceafadf328e	- 書き出す `offset` 
+ae56cd3fbd09	- now はオフセット付きの日
+f92fb2cd969b	オフセットの扱い:
+20f864bc192d	  kind: 'syntax'
+af791d944839	- `ParserContextInit` の文
+cc5b07acae59	- `parseTimestamp('now+0
+5f51d6ecc002	// 作成時に now とオフセ
+ec8bd2fdd1bc	p.offset: Offset
+7e1d23382f2c	- パース関数の名前は、対象の種
+bf5ae6b4d925	- `parseTimeSpec
+a9c98a02b3ab	- ショートハンドの Safe 
+91cff2063796	- `offset` を省略する
+78dd7176857e	- normalize 系の関数
+f2cdc05a85d3	- `parseContextS
+951aaaed58a5	- この仕様は、ローカルのオフセットが変わる地域で起きる
+bdbdb97e0756	値を Temporal の型で持
+b0616160db9d	関数は §6 と同じ名前と引数の

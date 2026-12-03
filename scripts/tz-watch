@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# タイムゾーンあり版 (差分の文書) が前提にしている基本版の行を見張る。
+# usage: scripts/tz-watch <watch.tsv> <基本版のファイル>
+# watch.tsv は 1 行 1 項目で、「行全体の sha256 の先頭 12 桁 / 見張る行の行頭の文字列」のタブ区切り。
+# 行頭の文字列で基本版の行を 1 つ特定し、ハッシュを計算し直して watch.tsv を書き直す。
+# 見張っている行を直すとハッシュが変わり、watch.tsv に差分が出る。差分が出たら、
+# タイムゾーンあり版の対応する記述を確かめてから watch.tsv を commit する。
+# 行頭の文字列に合う行が 1 つでない場合 (行が消えた、行頭が変わった) は、その項目を挙げて失敗する。
+# その場合は watch.tsv の行頭の文字列を手で直す (見張りをやめるなら、その行を消す)。
+set -euo pipefail
+watch=$1
+spec=$2
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+failed=0
+while IFS=$'\t' read -r _ prefix; do
+  [ -n "$prefix" ] || continue
+  matched=$(PREFIX="$prefix" awk 'index($0, ENVIRON["PREFIX"]) == 1' "$spec")
+  count=$(printf '%s' "$matched" | grep -c '' || true)
+  if [ "$count" -ne 1 ]; then
+    printf 'tz-watch: %s の中で、行頭が次の文字列の行が %s 個ある (1 個のはず): %s\n' "$spec" "$count" "$prefix" >&2
+    failed=1
+    continue
+  fi
+  hash=$(printf '%s' "$matched" | shasum -a 256 | cut -c1-12)
+  printf '%s\t%s\n' "$hash" "$prefix" >>"$tmp"
+done <"$watch"
+[ "$failed" -eq 0 ] || exit 1
+mv "$tmp" "$watch"
+trap - EXIT

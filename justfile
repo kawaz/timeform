@@ -15,12 +15,12 @@ list:
 
 # ---------- docs ----------
 
-# 【TZ】 の印が付いた行の一覧 (docs/SPEC-tz-marks.tsv) を作り直す。印の付いた行を直す・印を足す・外すと一覧が変わるので、差分が出たらタイムゾーンあり版 (docs/SPEC-timezone-ja.md) の対応する記述を確かめてから一覧を commit する
-tz-marks:
-    scripts/tz-marks docs/SPEC-tz-marks.tsv docs/SPEC-ja.md docs/SPEC-timezone-ja.md
+# タイムゾーンあり版 (docs/SPEC-timezone-ja.md) が前提にしている基本版の行を見張る。見張っている行を直すと docs/SPEC-timezone-watch.tsv に差分が出るので、タイムゾーンあり版の対応する記述を確かめてから commit する
+tz-watch:
+    scripts/tz-watch docs/SPEC-timezone-watch.tsv docs/SPEC-ja.md
 
-# docs の検査 (印の一覧の作り直し)
-ci: tz-marks
+# docs の検査 (見張りの一覧の作り直し)
+ci: tz-watch
 
 # ---------- gates ----------
 
@@ -36,6 +36,6 @@ check-on-default-branch:
 
 # ---------- push ----------
 
-# push default branch to origin (ci で印の一覧を作り直し、差分が残っていれば ensure-clean で止まる)
+# push default branch to origin (ci で見張りの一覧を作り直し、差分が残っていれば ensure-clean で止まる)
 push: check-on-default-branch ci ensure-clean
     bump-semver vcs push --branch "$(bump-semver vcs get default-branch)" --jj-bookmark-auto-advance
