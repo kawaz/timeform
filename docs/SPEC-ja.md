@@ -766,7 +766,7 @@ type Result<T> =
 ```
 
 - `ParserContextInit` と `FormatDurationOptions` (§6.2) の各キーは `undefined` も受け付ける (`exactOptionalPropertyTypes` が有効でも、`p.offset` などの値をそのまま渡せるように)。
-- `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` と `tz: ""` ならローカル時刻、`min: ""` はその側が無制限)。空文字列で渡したキーは、`p.offset`・`p.tz`・`p.min`・`p.max` では `undefined` になる。
+- `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` と `tz: ""` ならローカル時刻、`min: ""` はその側が無制限)。空文字列は `undefined` を渡したのと同じに扱うので、空文字列で渡した `tz`・`min`・`max` は、`p.tz`・`p.min`・`p.max` では `undefined` になる。`p.offset` は §6.1 のとおりで、`offset: ""` でも `tz` があれば now の時点の `tz` のオフセットになる。
 - TimespecError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` (§6.1) では失敗した側の端点、`parse` では失敗した要素の文字列が入る。TimespecError は、配列の何番目の要素かを持たない。
 - Duration どうし (`range_without_anchor`) の場合、`parseTimeRange` では `input` は区間の文字列で `index` は `..` の位置、`parseTimeRangeFromEnds` では `input` は右の端点の文字列で `index` は 0。
 - `missing_sign` の場合、`input` はその端点の文字列で、`index` は 0 (端点の先頭)。
@@ -911,7 +911,7 @@ type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { d
 関数は §6 と同じ名前と引数の並びで、日時 (`EpochMs`) を `Temporal.Instant` に、期間 (`DurationMs`) を `Temporal.Duration` に置き換えたもの (`newParserContext`、`p.withNow`、`p.parseTimestamp`、`p.parseDuration`、`p.parseTimeRange`、`p.parseTimeRangeFromEnds`、`p.parseTimeSpec`、`p.parse`、各 Safe 版、ショートハンド、format 系・normalize 系・コンテキストの文字列の関数)。§6 と違う点は次のとおり。
 
 - 返す `Temporal.Duration` は、時間以下の単位 (`hours` から `nanoseconds`) に大きい方から分解した値にする (`1h30m` は `PT1H30M`、`1d2h` は `PT26H`)。`days` を使わないのは、Temporal では `ZonedDateTime` に `days` を足すと暦日として扱われ、この仕様の `d` (24 時間固定) と意味が変わるため。
-- format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。年と月は長さが一定でなく (§0)、この仕様の期間にできないため。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。
+- format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。年と月は長さが一定でなく (§0)、この仕様の期間にできないため。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。`weeks` と `days` を時間に直した合計が期間の範囲を超える場合も、範囲外の値として RangeError を throw する。
 - 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。不正なオフセットと同じく、処理系の Temporal が知らないタイムゾーン名を渡した場合は RangeError を throw する (呼び出すプログラムの誤りなので、利用者の入力の誤りを表す TimespecError と区別する。§6.2)。
 - format 系の関数に範囲外の値 (日時の範囲を外れる `Temporal.Instant`) を渡した場合も、§6.2 と同じく RangeError を throw する。
 - `withNow(now?: Temporal.Instant)` に範囲外の `Temporal.Instant` を渡した場合は、§6.1 の `invalid_number` ではなく `out_of_range` (`invalid_number` は number の誤りの分類なので使わない)。TimespecError の `input` には `Instant` の文字列表記 (`toString()`) を入れ、`index` は 0。
