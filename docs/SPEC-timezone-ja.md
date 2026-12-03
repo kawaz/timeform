@@ -574,7 +574,7 @@ now = 2026-11-30T15:20:45.5Z (月曜) とする。
 
 ### 4.6 エラーの分類
 
-解釈の失敗は次の分類のどれかになる。各言語の実装は、この分類をその言語の形で表す。複数の分類が当てはまる場合は、構文の誤り (`syntax`) を先に報告する (`now+2h[Europe/Berlin]` は、タイムゾーン名を扱えない実装でも `unsupported_timezone` ではなく `syntax`)。これは利用者が渡した式の解釈についての規則で、コンテキストの解釈で起きた失敗の分類は `invalid_context` の行のとおり。
+解釈の失敗は次の分類のどれかになる。各言語の実装は、この分類をその言語の形で表す。複数の分類が当てはまる場合は、構文の誤り (`syntax`) を先に報告する (`now+2h[Europe/Berlin]` は、タイムゾーン名を扱えない実装でも `unsupported_timezone` ではなく `syntax`)。構文の誤りがなく、ほかの分類が複数当てはまる場合は、次の順で最初に当てはまったものを報告する (どの実装でも同じ分類になるようにするため)。まず、式の形だけで決まる `missing_sign` と `range_without_anchor`。次に、端点の値の誤り (`invalid_datetime`、`unsupported_timezone`、`unknown_timezone`、`out_of_range`) を、左の端点、右の端点の順に、1 つの端点の中では左から順に調べる (`2026-13-01T00:00[Unknown/Zone]` は、先に読む月の `13` の `invalid_datetime`)。最後に、2 つの端点を組にして決まる `clock_mismatch`。これらは利用者が渡した式の解釈についての規則で、コンテキストの解釈で起きた失敗の分類は `invalid_context` の行のとおり。
 
 | 分類 | 意味 |
 |---|---|
@@ -926,7 +926,7 @@ type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { d
 
 - 返す `Temporal.Duration` は、時間以下の単位 (`hours` から `nanoseconds`) に大きい方から分解した値にする (`1h30m` は `PT1H30M`、`1d2h` は `PT26H`)。`days` を使わないのは、Temporal では `ZonedDateTime` に `days` を足すと暦日として扱われ、この仕様の `d` (24 時間固定) と意味が変わるため。
 - format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。年と月は長さが一定でなく (§0)、この仕様の期間にできないため。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。`weeks` と `days` を時間に直した合計が期間の範囲を超える場合も、範囲外の値として RangeError を throw する。
-- 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。不正なオフセットと同じく、処理系の Temporal が知らないタイムゾーン名を渡した場合は RangeError を throw する (呼び出すプログラムの誤りなので、利用者の入力の誤りを表す TimespecError と区別する。§6.2)。
+- 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。タイムゾーン名は、コンテキストの `tz` と同じく角括弧を付けない IANA の名前で渡す (`"Europe/Berlin"`。大文字・小文字は区別しない)。角括弧や `!` を付けた形 (`"[Europe/Berlin]"`) は、不正な値として RangeError を throw する。不正なオフセットと同じく、処理系の Temporal が知らないタイムゾーン名を渡した場合は RangeError を throw する (呼び出すプログラムの誤りなので、利用者の入力の誤りを表す TimespecError と区別する。§6.2)。
 - format 系の関数に範囲外の値 (日時の範囲を外れる `Temporal.Instant`) を渡した場合も、§6.2 と同じく RangeError を throw する。
 - `withNow(now?: Temporal.Instant)` に範囲外の `Temporal.Instant` を渡した場合は、§6.1 の `invalid_number` ではなく `out_of_range` (`invalid_number` は number の誤りの分類なので使わない)。TimespecError の `input` には `Instant` の文字列表記 (`toString()`) を入れ、`index` は 0。
 - `ParserContextInit` は `timeZoneNames` を持たない (タイムゾーン名を扱える版なので、読み飛ばす必要がない)。
