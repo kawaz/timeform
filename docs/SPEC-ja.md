@@ -619,6 +619,7 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now
 
 - 未定義のキーと、同じキーの重複はエラーにする (書き間違いを無視すると、意図した再現と異なる結果になるため)。
 - どのキーも、値を空にする (`now=`、`offset=`、`tz=`、`min=`、`max=`) と「省略した場合」の意味を明示したことになり、アプリケーションの既定のコンテキストの値を上書きする (`now=` は実際の現在時刻、`offset=` はコンテキストを作る時点 (実際の現在時刻) での実行環境のローカルのオフセット、`min=` / `max=` はその側が無制限、`tz=` は `tz` を受け取っていないのと同じ。`tz` は解釈に使わないので、`tz=` で変わるのは書き出す `tz` だけ)。
+- `offset` と `tz` は、一体の設定として上書きする。文字列に片方だけを書くと、もう片方は空として扱い、アプリケーションの既定のコンテキストの値を残さない (既定のコンテキストに `tz` があるときに `offset` だけを書けば、既定の `tz` は使わない。逆も同じ)。`tz` は解釈には使わないが、別々に上書きすると、書き出す `offset` と `tz` が別の出どころの組になり、タイムゾーンあり版で読んだときに食い違うため。
 - 空の文字列はキーが 1 つもないものとして扱い、アプリケーションの既定のコンテキストをそのまま使う (シェルで `TIMESPEC_CONTEXT= cmd` と打ち消した場合など)。
 
 #### 読み込み
@@ -821,7 +822,7 @@ readContextEnv(base?: ParserContextInit, env?: Record<string, string | undefined
 readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undefined>): Result<ParserContextInit>
 ```
 
-- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せず、返す `ParserContextInit` の `tz` に入れる (解釈には使わない)。
+- `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せず、返す `ParserContextInit` の `tz` に入れる (解釈には使わない)。`offset` と `tz` は §5.5 のとおり一体の設定として上書きする (片方だけが書かれていれば、もう片方の `base` の値は残さない)。
 - `formatContextString` は §5.5 の規則で書き出す。
 - `readContextEnv` は環境変数 `TIMESPEC_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうため。
 - `readContextEnv` と `readContextEnvSafe` で `env` を省略し、実行環境に `process.env` がない場合 (ブラウザなど) は、`TIMESPEC_CONTEXT` が未設定として扱い、`base` をそのまま返す。

@@ -53,8 +53,9 @@ ec8bd2fdd1bc	p.offset: Offset
 a9c98a02b3ab	- ショートハンドの Safe 
 91cff2063796	- `offset` を省略する
 78dd7176857e	- normalize 系の関数
-9084e7e5b76c	- `parseContextS
+633da52ef92e	- `parseContextS
 951aaaed58a5	- この仕様は、ローカルのオフセットが変わる地域で起きる
 bdbdb97e0756	値を Temporal の型で持
 d6680780f0c9	  tz?: string | undefined    // §
 b0616160db9d	関数は §6 と同じ名前と引数の
+57c34e9a5057	- `offset` と `tz` は、一体の設定
