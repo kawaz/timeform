@@ -4,3 +4,4 @@
 |---|---|---|---|---|---|
 | 2026-12-02 | task | idea | [explain-offsets-used](./2026-12-02-explain-offsets-used.md) | 解決に使ったオフセットを返す関数 |  |
 | 2026-12-02 | task | idea | [test-fixtures-single-source](./2026-12-02-test-fixtures-single-source.md) | テストケースを 1 つの正本から各言語の fixture と表にする |  |
+| 2026-12-03 | task | open | [leading-trunc-and-time-set](./2026-12-03-leading-trunc-and-time-set.md) | 切り捨てや時刻の設定で始まる式 (/D、T13:00) を Relative として扱う |  |
