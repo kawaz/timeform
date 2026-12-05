@@ -1,10 +1,10 @@
-# timespec 仕様
+# timeform 仕様
 
 日時・期間・区間を短い文字列で書き、曖昧さなく 1 つの値に解決するための仕様。CLI の引数 (`--since 2h`、`--range 2026-01-01T23:30..27:00`) やログの範囲指定を主な用途とする。
 
 この文書はオフセットだけを扱う基本版の仕様で、タイムゾーン名と夏時間まで扱うタイムゾーンあり版は [SPEC-timezone-ja.md](SPEC-timezone-ja.md) にある。
 
-第 1 部 (§0–§5) は言語に依存しない文法と意味、第 2 部 (§6–§7) は TypeScript の API (`@kawaz/timespec`)。
+第 1 部 (§0–§5) は言語に依存しない文法と意味、第 2 部 (§6–§7) は TypeScript の API (`@kawaz/timeform`)。
 
 # 第 1 部: 文法と意味
 
@@ -638,7 +638,7 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now
 - 同じキーが複数あれば、後に書いたものを使う。既にある文字列の後ろに `,offset=+09:00` のように繋げれば、一部のキーだけを上書きできる。
 - どのキーも、値を空にする (`now=`、`offset=`、`tz=`、`min=`、`max=`) と「省略した場合」の意味を明示したことになり、アプリケーションの既定のコンテキストの値を上書きする (`now=` は実際の現在時刻、`offset=` はコンテキストを作る時点 (実際の現在時刻) での実行環境のローカルのオフセット、`min=` / `max=` はその側が無制限、`tz=` は `tz` を受け取っていないのと同じ。`tz` は解釈に使わないので、`tz=` で変わるのは書き出す `tz` だけ)。
 - `offset` と `tz` は、一体の設定として上書きする。文字列に片方だけを書くと、もう片方は空として扱い、アプリケーションの既定のコンテキストの値を残さない (既定のコンテキストに `tz` があるときに `offset` だけを書けば、既定の `tz` は使わない。逆も同じ)。`tz` は解釈には使わないが、別々に上書きすると、書き出す `offset` と `tz` が別の出どころの組になり、タイムゾーンあり版で読んだときに食い違うため。
-- 空の文字列はキーが 1 つもないものとして扱い、アプリケーションの既定のコンテキストをそのまま使う (シェルで `TIMESPEC_CONTEXT= cmd` と打ち消した場合など)。
+- 空の文字列はキーが 1 つもないものとして扱い、アプリケーションの既定のコンテキストをそのまま使う (シェルで `TIMEFORM_CONTEXT= cmd` と打ち消した場合など)。
 
 #### 読み込み
 
@@ -660,7 +660,7 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now
 - now はオフセット付きの日時 (§5.1) として出力し、オフセットは常に `offset` キーと同じものにする。手で書く場合は、now と `offset` のオフセットが違ってもよい。now と `offset` を同じオフセットで書くので、受け取った側でも now の日付と時刻 (年・月・日・時・分・秒の値) は同じになる。
 - 定義域の式 (`min`・`max`) は書かれたまま出力する (now が固定されるので同じ値に解決される)。ただし日付と時刻の間の空白は `T` にする。
 
-同じ解釈結果を再現してコマンドを再実行したい場合は、元の引数をそのままにし、書き出したコンテキストを添えればよい (`TIMESPEC_CONTEXT=<書き出した文字列> <元のコマンド>` や、アプリケーションのオプション `--time-context <書き出した文字列>`)。引数の式を日時に展開せず元のまま使うため、暦の単位や切り捨てを含む式もそのまま再現できる。環境変数の名前は `TIMESPEC_CONTEXT` とする。
+同じ解釈結果を再現してコマンドを再実行したい場合は、元の引数をそのままにし、書き出したコンテキストを添えればよい (`TIMEFORM_CONTEXT=<書き出した文字列> <元のコマンド>` や、アプリケーションのオプション `--time-context <書き出した文字列>`)。引数の式を日時に展開せず元のまま使うため、暦の単位や切り捨てを含む式もそのまま再現できる。環境変数の名前は `TIMEFORM_CONTEXT` とする。
 
 # 第 2 部: TypeScript の API
 
@@ -668,13 +668,13 @@ now=2026-12-01T07:27:32.128+09:00,offset=+09:00,tz=Asia/Tokyo,min=,max=now
 
 パッケージは、値を表す型ごとに版を分け、版ごとにサブパッケージにする。
 
-- `@kawaz/timespec/ms`: 値を number の ms で持つ版 (§6)
-- `@kawaz/timespec/temporal`: 値を Temporal の型で持つ版 (§7)
-- `@kawaz/timespec` (パッケージの直下): `@kawaz/timespec/ms` を re-export する
+- `@kawaz/timeform/ms`: 値を number の ms で持つ版 (§6)
+- `@kawaz/timeform/temporal`: 値を Temporal の型で持つ版 (§7)
+- `@kawaz/timeform` (パッケージの直下): `@kawaz/timeform/ms` を re-export する
 
-各版は同じ関数名と引数の並びを持ち、主に型が違う (型以外の違いは §7 に書く)。import 元を変えるだけで版を切り替えられる。使わない版のサブパッケージは読み込まれない。TimespecError、文法、コンテキストの文字列は版をまたいで共有する。TimespecError は 1 つのクラスなので、どの版のエラーも `instanceof` で判定できる。
+各版は同じ関数名と引数の並びを持ち、主に型が違う (型以外の違いは §7 に書く)。import 元を変えるだけで版を切り替えられる。使わない版のサブパッケージは読み込まれない。TimeformError、文法、コンテキストの文字列は版をまたいで共有する。TimeformError は 1 つのクラスなので、どの版のエラーも `instanceof` で判定できる。
 
-## 6. `@kawaz/timespec/ms`
+## 6. `@kawaz/timeform/ms`
 
 Temporal に依存しない。値はすべて ms 単位の number で、小数も持てる実装 (§0) として振る舞う。整数に限らず、1ms 未満の端数も小数部として持つ (`500us` は 0.5、`-0.5ms` は now − 0.5)。日時と期間の演算には専用の関数を用意せず、number の `+` / `-` をそのまま使う。
 
@@ -720,7 +720,7 @@ type TimeRange = { since: EpochMs | null; until: EpochMs | null }
 
 type TimeSpec = { timerange: TimeRange } | { timestamp: EpochMs } | { duration: DurationMs }
 
-class TimespecError extends Error {
+class TimeformError extends Error {
   kind: 'syntax'              // §4.6 の分類
       | 'invalid_datetime'
       | 'out_of_range'
@@ -735,12 +735,12 @@ class TimespecError extends Error {
 
 type Result<T> =
   | { ok: true;  value: T;         error: undefined }
-  | { ok: false; value: undefined; error: TimespecError }
+  | { ok: false; value: undefined; error: TimeformError }
 ```
 
 - `ParserContextInit` と `FormatDurationOptions` (§6.2) の各キーは `undefined` も受け付ける (`exactOptionalPropertyTypes` が有効でも、`p.offset` などの値をそのまま渡せるように)。
 - `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` ならコンテキストを作る時点のローカルのオフセット、`tz: ""` は `tz` を受け取っていない、`min: ""` はその側が無制限)。空文字列は `undefined` を渡したのと同じに扱うので、空文字列で渡した `min`・`max` は、`p.min`・`p.max` では `undefined` になる。`p.offset` は §6.1 のとおりで、`offset: ""` でもコンテキストを作る時点のローカルのオフセットになる。`p.tz` も §6.1 のとおりで、`tz: ""` でも、オフセットを省略していれば実行環境のタイムゾーン名になる。
-- TimespecError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` (§6.1) では失敗した側の端点、`parse` では失敗した要素の文字列が入る。TimespecError は、配列の何番目の要素かを持たない。
+- TimeformError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` (§6.1) では失敗した側の端点、`parse` では失敗した要素の文字列が入る。TimeformError は、配列の何番目の要素かを持たない。
 - Duration どうし (`range_without_anchor`) の場合、`parseTimeRange` では `input` は区間の文字列で `index` は `..` の位置、`parseTimeRangeFromEnds` では `input` は右の端点の文字列で `index` は 0。
 - `missing_sign` と `clock_mismatch` の場合も同じ分け方で、`parseTimeRange` では `input` は区間の文字列で `index` は該当する端点の先頭の位置、`parseTimeRangeFromEnds` では `input` は該当する端点の文字列で `index` は 0。該当する端点は、`missing_sign` では符号なしの項で始まる端点、`clock_mismatch` では起点が時刻だけの表記の端点。
 
@@ -765,8 +765,8 @@ newParserContextSafe(init?: ParserContextInit): Result<ParserContext>
 p.now: EpochMs
 p.offset: Offset                    // 渡したオフセット (§5.1 の出力の形にそろえたもの。"+0900" は "+09:00"、"z" は "Z")。省略した場合は、作成時点 (実際の現在時刻) のローカルのオフセット (§6。withNow で now を替えても変わらない)
 p.tz: string | undefined            // 受け取ったタイムゾーン名のまま。受け取っておらず、オフセットを省略していて実行環境のタイムゾーン名が分かる場合 (§6) は、その名前。それ以外は undefined。解釈には使わない (§5.5 の書き出しに使う)
-p.withNow(now?: EpochMs): ParserContext   // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直し、解決できない場合は TimespecError (kind は invalid_context。newParserContext で定義域の式を解決できない場合と同じ)
-p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・範囲外の場合、withNow は TimespecError (kind は invalid_number) を throw し、Safe 版は失敗を返す (定義域の解決失敗も同様)
+p.withNow(now?: EpochMs): ParserContext   // now だけ差し替えた新しいコンテキスト (省略時は現在時刻)。定義域は書かれた min / max の式を新しい now で解決し直し、解決できない場合は TimeformError (kind は invalid_context。newParserContext で定義域の式を解決できない場合と同じ)
+p.withNowSafe(now?: EpochMs): Result<ParserContext>   // now が NaN・Infinity・範囲外の場合、withNow は TimeformError (kind は invalid_number) を throw し、Safe 版は失敗を返す (定義域の解決失敗も同様)
 p.domain: TimeRange                 // 解決した定義域 (定義域がなければ since / until とも null)
 p.min: string | undefined           // 書かれたままの定義域の式 (§5.5 の書き出しで使う)
 p.max: string | undefined
@@ -779,7 +779,7 @@ p.parseTimeSpec(s: string): TimeSpec             / p.parseTimeSpecSafe(s: string
 p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
-- パース関数の名前は、対象の種類 (例: TimeRange) の後にエラーの通知方法 (Safe) を付ける (例: `parseTimeRangeSafe`)。`Safe` の付かない関数は、失敗した場合に TimespecError を throw する。`Safe` 付きの関数は Result を返し、TimespecError を throw しない (`p.parseDurationSafe(s).value ?? 既定値` のように使える)。
+- パース関数の名前は、対象の種類 (例: TimeRange) の後にエラーの通知方法 (Safe) を付ける (例: `parseTimeRangeSafe`)。`Safe` の付かない関数は、失敗した場合に TimeformError を throw する。`Safe` 付きの関数は Result を返し、TimeformError を throw しない (`p.parseDurationSafe(s).value ?? 既定値` のように使える)。
 - パース関数は文字列だけを受け付ける。単位のない数字だけの文字列は、期間としてはエラー (§3.1。8・10・12・14 桁は日時として解釈される)。単位のない数字を期間として受け付けたいアプリケーションは、単位を決めて補ってから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。空文字列を渡すとエラー。端点を省略する場合は `undefined` を渡す。空文字列をエラーにするのは、CLI で `--since "$SINCE"` の変数が空に展開された事故を、端点の省略と取り違えないため (`ParserContextInit` の空文字列が「指定しない」になるのは、環境変数などで値を空にして打ち消す使い方のためで、利用者が書く端点とは事情が違う)。
 - `parseTimeSpec` は文字列 1 つを、`parse` は配列を解釈する (`p.parse([s])[0]` と書かずに済むように)。種類の判定では、`..` を含めば区間とする (角括弧の注記の中の `..` は対象に含めない)。それ以外は §3.3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
@@ -828,7 +828,7 @@ normalizeTimeRange(s: string, init?: ParserContextInit): string     / normalizeT
 - `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0s-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で解釈し直すと、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 - `normalizeTimeRange` は、`parseTimeRange(s, init)` で解決した区間を出力する。`init` に定義域があれば、定義域との共通部分 (§4.4) になる。
 - normalize 系の関数は、日時をコンテキストのオフセット (`init.offset`。省略した場合は、コンテキストを作る時点のローカルのオフセット) で出力する (§5.1)。
-- format 系の関数に不正なオプションを渡した場合は RangeError を throw する。TimespecError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を throw するのと同じ)。不正なオプションは次のようなもの。
+- format 系の関数に不正なオプションを渡した場合は RangeError を throw する。TimeformError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を throw するのと同じ)。不正なオプションは次のようなもの。
   - `maxUnit` と `minUnit` を両方指定して、`maxUnit` が `minUnit` より小さい単位
   - `maxUnits` が 1 未満
   - `digits` が 0 未満、または整数でない
@@ -846,8 +846,8 @@ readContextEnvSafe(base?: ParserContextInit, env?: Record<string, string | undef
 
 - `parseContextString` は §5.5 の文字列を読み、`base` の内容をキーごとに上書きした値を返す (アプリケーションの既定のコンテキストを `base` に渡す)。書かれていないキーは `base` の値を残し、値を空にしたキーは §5.5 の規則で `base` を上書きする。`tz` は §5.5 のとおり値を検査せず、返す `ParserContextInit` の `tz` に入れる (解釈には使わない)。`offset` と `tz` は §5.5 のとおり一体の設定として上書きする (片方だけが書かれていれば、もう片方の `base` の値は残さない)。
 - `formatContextString` は §5.5 の規則で書き出す。
-- `readContextEnv` は環境変数 `TIMESPEC_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうため。
-- `readContextEnv` と `readContextEnvSafe` で `env` を省略し、実行環境に `process.env` がない場合 (ブラウザなど) は、`TIMESPEC_CONTEXT` が未設定として扱い、`base` をそのまま返す。
+- `readContextEnv` は環境変数 `TIMEFORM_CONTEXT` を読む。ライブラリが暗黙に環境変数を読むことはせず、読むかどうかはアプリケーションが決める。シェルで `export` したまま解除し忘れると、以降に実行するすべてのツールが固定の now で動いてしまうため。
+- `readContextEnv` と `readContextEnvSafe` で `env` を省略し、実行環境に `process.env` がない場合 (ブラウザなど) は、`TIMEFORM_CONTEXT` が未設定として扱い、`base` をそのまま返す。
 
 ### 6.4 実行環境のローカルのオフセットの問い合わせ
 
@@ -862,13 +862,13 @@ hasLocalOffsetChange(year?: number): boolean
 - 分かるのは、この関数を呼んだ実行環境のことだけ。ブラウザで呼べば閲覧者の環境、サーバーで呼べばサーバーの環境の答えになる。
 - `year` が整数でない場合と、日時の範囲 (§6) を外れる年の場合は RangeError を throw する (呼び出すプログラムの誤りのため。§6.2)。
 
-## 7. `@kawaz/timespec/temporal`
+## 7. `@kawaz/timeform/temporal`
 
-値を Temporal の型で持つ版。整数で持つ実装 (§0) で、実装の精度は ns。`@kawaz/timespec/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimespecError、文法、コンテキストの文字列は、第 2 部の冒頭のとおり版をまたいで共有する。Temporal はグローバルの `Temporal` を使う。
+値を Temporal の型で持つ版。整数で持つ実装 (§0) で、実装の精度は ns。`@kawaz/timeform/ms` (§6) と同じ関数名で、日時・期間・区間を Temporal の型で返す。TimeformError、文法、コンテキストの文字列は、第 2 部の冒頭のとおり版をまたいで共有する。Temporal はグローバルの `Temporal` を使う。
 
 値の範囲:
 
-- 日時の範囲は `0001-01-01T00:00:00Z` (`@kawaz/timespec/ms` と同じ下限) から、Temporal の `Instant` の上限の `275760-09-13T00:00:00Z` まで。
+- 日時の範囲は `0001-01-01T00:00:00Z` (`@kawaz/timeform/ms` と同じ下限) から、Temporal の `Instant` の上限の `275760-09-13T00:00:00Z` まで。
 - 期間の範囲は、`Temporal.Duration` で表せる範囲 (秒の絶対値が 2⁵³ 未満。ns の端数を含む)。第 1 部で全実装に求める範囲 (絶対値が 315,576,000,000 秒まで) を含む。
 - どちらも範囲外はエラー (`out_of_range`。その実装が値を表せないため)。
 - 日時の小数秒は 9 桁 (ns) まで。それより下は §4.2 の規則で切り捨てる。
@@ -889,7 +889,7 @@ type TimeRange = { since: Temporal.Instant | null; until: Temporal.Instant | nul
 
 type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { duration: Temporal.Duration }
 
-// TimespecError と Result は §6 と同じ (版をまたいで共有する)
+// TimeformError と Result は §6 と同じ (版をまたいで共有する)
 ```
 
 関数は §6 と同じ名前と引数の並びで、日時 (`EpochMs`) を `Temporal.Instant` に、期間 (`DurationMs`) を `Temporal.Duration` に置き換えたもの (`newParserContext`、`p.withNow`、`p.parseTimestamp`、`p.parseDuration`、`p.parseTimeRange`、`p.parseTimeRangeFromEnds`、`p.parseTimeSpec`、`p.parse`、各 Safe 版、ショートハンド、format 系・normalize 系・コンテキストの文字列の関数)。§6 と違う点は次のとおり。
@@ -898,4 +898,4 @@ type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { d
 - format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。年と月は長さが一定でなく (§0)、この仕様の期間にできないため。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。`weeks` と `days` を時間に直した合計が期間の範囲を超える場合も、範囲外の値として RangeError を throw する。
 - 実行環境のタイムゾーン名 (§6 の「オフセットの扱い:」) は、Intl ではなく `Temporal.Now.timeZoneId()` で得る。初めて必要になったときに 1 回だけ読んで保持し、実行の途中で実行環境のタイムゾーンの設定が変わっても読み直さないことは §6 と同じ。
 - format 系の関数に範囲外の値 (日時の範囲を外れる `Temporal.Instant`) を渡した場合も、§6.2 と同じく RangeError を throw する。
-- `withNow(now?: Temporal.Instant)` に範囲外の `Temporal.Instant` を渡した場合は、§6.1 の `invalid_number` ではなく `out_of_range` (`invalid_number` は number の誤りの分類なので使わない)。TimespecError の `input` には `Instant` の文字列表記 (`toString()`) を入れ、`index` は 0。
+- `withNow(now?: Temporal.Instant)` に範囲外の `Temporal.Instant` を渡した場合は、§6.1 の `invalid_number` ではなく `out_of_range` (`invalid_number` は number の誤りの分類なので使わない)。TimeformError の `input` には `Instant` の文字列表記 (`toString()`) を入れ、`index` は 0。

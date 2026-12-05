@@ -1,4 +1,4 @@
-# timespec-ts justfile
+# timeform justfile
 #
 # 今は仕様 (docs/) だけのリポ。recipe は push の gate だけを持つ。
 
