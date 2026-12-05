@@ -277,4 +277,4 @@ type ParserContextInit = {
 }
 ```
 
-- **追加** (「§6 と違う点は次のとおり。」の列挙の、format 系の関数に範囲外の値を渡した場合の項の前): 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange`、`formatTimeSpec` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。タイムゾーン名は、コンテキストの `tz` と同じく角括弧を付けない IANA の名前で渡す (`"Europe/Berlin"`。大文字・小文字は区別しない)。角括弧や `!` を付けた形 (`"[Europe/Berlin]"`) は、不正な値として RangeError を throw する。不正なオフセットと同じく、処理系の Temporal が知らないタイムゾーン名を渡した場合は RangeError を throw する (呼び出すプログラムの誤りなので、利用者の入力の誤りを表す TimeformError と区別する。§6.2)。
+- **追加** (「§6 と違う点は次のとおり。」の列挙の、format 系の関数に範囲外の値を渡した場合の項の前): 出力のオフセットの引数 (`formatTimestamp`、`formatTimeRange` の `offset`) は、オフセットのほかにタイムゾーン名も受け付け、その日時の時点のそのタイムゾーンのオフセットで出力する。タイムゾーン名は、コンテキストの `tz` と同じく角括弧を付けない IANA の名前で渡す (`"Europe/Berlin"`。大文字・小文字は区別しない)。角括弧や `!` を付けた形 (`"[Europe/Berlin]"`) は、不正な値として RangeError を throw する。不正なオフセットと同じく、処理系の Temporal が知らないタイムゾーン名を渡した場合は RangeError を throw する (呼び出すプログラムの誤りなので、利用者の入力の誤りを表す TimeformError と区別する。§6.2)。

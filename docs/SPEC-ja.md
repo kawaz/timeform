@@ -718,8 +718,6 @@ type ParserContextInit = {
 // since と until がどちらも null でなく since ≥ until の場合は空区間を表す。端点の値は正規化せずそのまま持つ
 type TimeRange = { since: EpochMs | null; until: EpochMs | null }
 
-type TimeSpec = { timerange: TimeRange } | { timestamp: EpochMs } | { duration: DurationMs }
-
 class TimeformError extends Error {
   kind: 'syntax'              // §4.6 の分類
       | 'invalid_datetime'
@@ -740,7 +738,7 @@ type Result<T> =
 
 - `ParserContextInit` と `FormatDurationOptions` (§6.2) の各キーは `undefined` も受け付ける (`exactOptionalPropertyTypes` が有効でも、`p.offset` などの値をそのまま渡せるように)。
 - `ParserContextInit` の文字列の値 (`offset`、`tz`、`min`、`max`) は、空文字列ならそのキーを指定しないのと同じ (`offset: ""` ならコンテキストを作る時点のローカルのオフセット、`tz: ""` は `tz` を受け取っていない、`min: ""` はその側が無制限)。空文字列は `undefined` を渡したのと同じに扱うので、空文字列で渡した `min`・`max` は、`p.min`・`p.max` では `undefined` になる。`p.offset` は §6.1 のとおりで、`offset: ""` でもコンテキストを作る時点のローカルのオフセットになる。`p.tz` も §6.1 のとおりで、`tz: ""` でも、オフセットを省略していれば実行環境のタイムゾーン名になる。
-- TimeformError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` (§6.1) では失敗した側の端点、`parse` では失敗した要素の文字列が入る。TimeformError は、配列の何番目の要素かを持たない。
+- TimeformError の `input` は、失敗した文字列そのもの。`parseTimeRangeFromEnds` (§6.1) では失敗した側の端点が入る。
 - Duration どうし (`range_without_anchor`) の場合、`parseTimeRange` では `input` は区間の文字列で `index` は `..` の位置、`parseTimeRangeFromEnds` では `input` は右の端点の文字列で `index` は 0。
 - `missing_sign` と `clock_mismatch` の場合も同じ分け方で、`parseTimeRange` では `input` は区間の文字列で `index` は該当する端点の先頭の位置、`parseTimeRangeFromEnds` では `input` は該当する端点の文字列で `index` は 0。該当する端点は、`missing_sign` では符号なしの項で始まる端点、`clock_mismatch` では起点が時刻だけの表記の端点。
 
@@ -748,7 +746,7 @@ type Result<T> =
 
 - `parseDuration('500msec')`: 「msec は使えない。ミリ秒は 500ms と書く」。`millis` なども同様に短い形を案内する。
 - `parseDuration('-1h')`: 「期間は符号で始められない。符号で始まる式は日時として解釈される。負の期間は 0h-1h のように書く」。
-- `parseDuration('1M')`、`parse(['1d/D'])`: 「暦の単位 (Y / M / D)・切り捨て・T は、期間の式には使えない。日時の式なら -1M や -1d/D のように先頭に符号を付ける (区間の端点なら、1M.. のように符号なしの 1 項をもう一方の端点からの長さとしても書ける)。期間なら 30d のように長さが一定の単位で書く」。
+- `parseDuration('1M')`、`parseDuration('1d/D')`: 「暦の単位 (Y / M / D)・切り捨て・T は、期間の式には使えない。日時の式なら -1M や -1d/D のように先頭に符号を付ける (区間の端点なら、1M.. のように符号なしの 1 項をもう一方の端点からの長さとしても書ける)。期間なら 30d のように長さが一定の単位で書く」。
 - `parseTimestamp('today')`: 「today は使えない。今日の 00:00 は now/D と書く」。
 - `parseTimestamp('@-86400s')`: 「@ の項は負にできない。1970 年より前は @0s-86400s のように書く」。
 - `parseTimestamp('now/d')`: 「日の切り捨ては /D と書く (暦の単位 Y / M / D は大文字)」。`/y` も同様に `/Y` を案内する。
@@ -775,15 +773,12 @@ p.parseTimestamp(s: string): EpochMs             / p.parseTimestampSafe(s: strin
 p.parseDuration(s: string): DurationMs           / p.parseDurationSafe(s: string): Result<DurationMs>
 p.parseTimeRange(s: string): TimeRange           / p.parseTimeRangeSafe(s: string): Result<TimeRange>
 p.parseTimeRangeFromEnds(since?: string, until?: string): TimeRange   / p.parseTimeRangeFromEndsSafe(since?: string, until?: string): Result<TimeRange>
-p.parseTimeSpec(s: string): TimeSpec             / p.parseTimeSpecSafe(s: string): Result<TimeSpec>
-p.parse(strs: string[]): TimeSpec[]              / p.parseSafe(strs: string[]): Result<TimeSpec[]>
 ```
 
 - パース関数の名前は、対象の種類 (例: TimeRange) の後にエラーの通知方法 (Safe) を付ける (例: `parseTimeRangeSafe`)。`Safe` の付かない関数は、失敗した場合に TimeformError を throw する。`Safe` 付きの関数は Result を返し、TimeformError を throw しない (`p.parseDurationSafe(s).value ?? 既定値` のように使える)。
 - パース関数は文字列だけを受け付ける。単位のない数字だけの文字列は、期間としてはエラー (§3.1。8・10・12・14 桁は日時として解釈される)。単位のない数字を期間として受け付けたいアプリケーションは、単位を決めて補ってから渡す (例: `` parseDuration(/^\d+$/.test(v) ? `${v}ms` : v) ``)。
 - `parseTimeRangeFromEnds` は、CLI の `--since` / `--until` のように、端点が別々の引数として渡される場合に使う。2 つの文字列を §4.3 の規則で組にして解決する (`a..b` の文字列を組み立てなくてよい)。空文字列を渡すとエラー。端点を省略する場合は `undefined` を渡す。空文字列をエラーにするのは、CLI で `--since "$SINCE"` の変数が空に展開された事故を、端点の省略と取り違えないため (`ParserContextInit` の空文字列が「指定しない」になるのは、環境変数などで値を空にして打ち消す使い方のためで、利用者が書く端点とは事情が違う)。
-- `parseTimeSpec` は文字列 1 つを、`parse` は配列を解釈する (`p.parse([s])[0]` と書かずに済むように)。種類の判定では、`..` を含めば区間とする (角括弧の注記の中の `..` は対象に含めない)。それ以外は §3.3 の判定の手順に従い、日時の式なら日時、期間の式なら期間とする。渡した文字列はすべて同じ now で解決する。
-- 定義域 (§4.4) は、`parseTimeRange` と `parseTimeRangeFromEnds` の結果、および `parseTimeSpec` と `parse` が区間として解釈したものに適用する。
+- 定義域 (§4.4) は、`parseTimeRange` と `parseTimeRangeFromEnds` の結果に適用する。
 
 ショートハンド (コンテキストを作らずに呼ぶ):
 
@@ -792,8 +787,6 @@ parseTimestamp(s, init?)                     / parseTimestampSafe(s, init?)
 parseDuration(s)                             / parseDurationSafe(s)          // 期間は now にもオフセットにも依存しない
 parseTimeRange(s, init?)                     / parseTimeRangeSafe(s, init?)
 parseTimeRangeFromEnds(since?, until?, init?) / parseTimeRangeFromEndsSafe(since?, until?, init?)
-parseTimeSpec(s, init?)                      / parseTimeSpecSafe(s, init?)
-parse(strs, init?)                           / parseSafe(strs, init?)
 ```
 
 - 呼び出すたびに `newParserContext(init)` でコンテキストを作る (`init.now` を省略すれば、呼び出したときの現在時刻)。
@@ -817,7 +810,6 @@ type FormatDurationOptions = {   // 各オプションの意味は §5.2
 formatTimestamp(ts: EpochMs, offset?: Offset): string
 formatDuration(d: DurationMs, opts?: FormatDurationOptions): string
 formatTimeRange(r: TimeRange, offset?: Offset): string
-formatTimeSpec(spec: TimeSpec, offset?: Offset): string
 
 normalizeTimestamp(s: string, init?: ParserContextInit): string     / normalizeTimestampSafe(s: string, init?: ParserContextInit): Result<string>
 normalizeDuration(s: string): string                                 / normalizeDurationSafe(s: string): Result<string>
@@ -825,7 +817,6 @@ normalizeTimeRange(s: string, init?: ParserContextInit): string     / normalizeT
 ```
 
 - `offset` を省略すると、その関数を呼んだ時点のローカルのオフセットで出力する (§5.1)。ローカルのオフセットは、§6 と同じく `Date` から、ローカルの年・月・日・時・分・秒で求める。
-- `formatTimeSpec` は、解釈し直せる形で出力する。期間は正負とも §5.4 の正規化の形 (`1h30m`、`0s-1h30m`)、日時は §5.1、区間は §5.3 の形。その出力を `parse` で解釈し直すと、同じ種類・同じ値になる。表示用に整えたい場合は、種類ごとの format 関数を使う。
 - `normalizeTimeRange` は、`parseTimeRange(s, init)` で解決した区間を出力する。`init` に定義域があれば、定義域との共通部分 (§4.4) になる。
 - normalize 系の関数は、日時をコンテキストのオフセット (`init.offset`。省略した場合は、コンテキストを作る時点のローカルのオフセット) で出力する (§5.1)。
 - format 系の関数に不正なオプションを渡した場合は RangeError を throw する。TimeformError は利用者が書いた入力の誤りを表すもので、オプションの誤りは呼び出すプログラムの誤りなので区別する (`Intl.NumberFormat` などが不正なオプションに RangeError を throw するのと同じ)。不正なオプションは次のようなもの。
@@ -887,12 +878,10 @@ type ParserContextInit = {
 // 半開区間 [since, until)。null はその側が無制限 (§6 と同じ)
 type TimeRange = { since: Temporal.Instant | null; until: Temporal.Instant | null }
 
-type TimeSpec = { timerange: TimeRange } | { timestamp: Temporal.Instant } | { duration: Temporal.Duration }
-
 // TimeformError と Result は §6 と同じ (版をまたいで共有する)
 ```
 
-関数は §6 と同じ名前と引数の並びで、日時 (`EpochMs`) を `Temporal.Instant` に、期間 (`DurationMs`) を `Temporal.Duration` に置き換えたもの (`newParserContext`、`p.withNow`、`p.parseTimestamp`、`p.parseDuration`、`p.parseTimeRange`、`p.parseTimeRangeFromEnds`、`p.parseTimeSpec`、`p.parse`、各 Safe 版、ショートハンド、format 系・normalize 系・コンテキストの文字列の関数)。§6 と違う点は次のとおり。
+関数は §6 と同じ名前と引数の並びで、日時 (`EpochMs`) を `Temporal.Instant` に、期間 (`DurationMs`) を `Temporal.Duration` に置き換えたもの (`newParserContext`、`p.withNow`、`p.parseTimestamp`、`p.parseDuration`、`p.parseTimeRange`、`p.parseTimeRangeFromEnds`、各 Safe 版、ショートハンド、format 系・normalize 系・コンテキストの文字列の関数)。§6 と違う点は次のとおり。
 
 - 返す `Temporal.Duration` は、時間以下の単位 (`hours` から `nanoseconds`) に大きい方から分解した値にする (`1h30m` は `PT1H30M`、`1d2h` は `PT26H`)。`days` を使わないのは、Temporal では `ZonedDateTime` に `days` を足すと暦日として扱われ、この仕様の `d` (24 時間固定) と意味が変わるため。
 - format 系の関数に渡す `Temporal.Duration` は、`years`・`months` が 0 でなければ RangeError を throw する。年と月は長さが一定でなく (§0)、この仕様の期間にできないため。`weeks` は 7 × 24 時間、`days` は 24 時間として扱う (この仕様の `w`・`d` と同じ)。`weeks` と `days` を時間に直した合計が期間の範囲を超える場合も、範囲外の値として RangeError を throw する。
